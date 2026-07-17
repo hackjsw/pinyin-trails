@@ -1,0 +1,38 @@
+Pinyin Trails audio credits
+Generated 2026-07-16 for the Wind Chime Valley vertical slice.
+
+BACKGROUND MUSIC
+
+valley-breeze.mp3 - "风过空谷"
+reed-water.mp3 - "芦岸清流"
+summit-bells.mp3 - "主铃晨光"
+
+Composition and synthesis: Pinyin Trails project.
+License: CC0 1.0 Universal (public domain dedication).
+Method: original procedural five-tone compositions rendered with synthetic
+plucked-string, flute-like, and bell partials. No third-party recording,
+sample library, melody, or performance is included.
+
+PRONUNCIATION
+
+Files under ../pronunciation/ were generated from the reviewed word contexts
+in src/content/pinyinContent.js with Microsoft Edge neural speech,
+voice zh-CN-XiaoxiaoNeural, at -8% rate. No human recording or voice model is
+redistributed. The generated outputs are bundled for this educational game;
+service use remains subject to the Microsoft Services Agreement:
+https://www.microsoft.com/servicesagreement
+
+The application can fall back to the browser SpeechSynthesis API only when a
+bundled pronunciation file cannot be loaded.
+
+NARRATION
+
+Files under ../narration/ were generated from src/content/narrationContent.js
+with Microsoft Edge neural speech, voice zh-CN-XiaoxiaoNeural, at -6% rate.
+They cover story lines, choice prompts and options, game instructions, and
+answer feedback. No human recording or voice model is redistributed. The
+generated outputs are bundled for this educational game; service use remains
+subject to the Microsoft Services Agreement listed above.
+
+The application prefers these bundled narration files and uses browser
+SpeechSynthesis only as a fallback when a local narration file cannot load.

@@ -1,0 +1,31 @@
+{
+  "id": "wind-chime-valley",
+  "name": "wind-chime-valley",
+  "title": "Build Wind Chime Valley vertical slice",
+  "description": "Build the independent seven-node Wind Chime Valley pinyin adventure for kindergarten-to-primary transition learners, ready for Cloudflare Pages.",
+  "status": "in_progress",
+  "dev_type": "feature",
+  "scope": "frontend",
+  "package": null,
+  "priority": "P1",
+  "creator": "hackjsw",
+  "assignee": "hackjsw",
+  "createdAt": "2026-07-16",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "master",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "START_PROMPT.md",
+    "src/",
+    "public/assets/",
+    "wrangler.toml"
+  ],
+  "notes": "",
+  "meta": {}
+}
