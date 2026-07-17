@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { AdventureExperience, AdventureMap, CollectionScreen, RecordsScreen, RewardScreen, SettingsDialog } from './Adventure.jsx'
-import { configureAmbient, nextAmbientTrack, setAmbientTrack, stopAmbient, unlockAmbient } from './audio/ambientAudio.js'
+import { AdventureExperience, AdventureMap, CollectionScreen, RecordsScreen, RewardScreen, SettingsDialog, WorldAtlas } from './Adventure.jsx'
+import { AMBIENT_TRACKS, configureAmbient, nextAmbientTrack, setAmbientTrack, stopAmbient, unlockAmbient } from './audio/ambientAudio.js'
 import { configurePronunciation, stopPronunciation } from './audio/pronunciationAudio.js'
-import { adventureReducer, completeJourney, createAdventureRun, normalizeProgress, STORAGE_KEY, storeActiveRun } from './domain/adventure.js'
+import { REGION_BY_ID, REGIONS } from './content/sceneContent.js'
+import { adventureReducer, completeJourney, createAdventureRun, normalizeProgress, selectCompanion, setCurrentRegion, STORAGE_KEY, storeActiveRun } from './domain/adventure.js'
 
 function loadProgress() {
   try {
@@ -18,7 +19,7 @@ function loadProgress() {
 
 export default function App() {
   const [progress, setProgress] = useState(loadProgress)
-  const [view, setView] = useState(() => progress.adventure.activeRun ? 'journey' : 'map')
+  const [view, setView] = useState(() => progress.adventure.activeRun ? 'journey' : 'world')
   const [rewardState, setRewardState] = useState(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const audioUnlocked = useRef(false)
@@ -33,8 +34,9 @@ export default function App() {
   }, [progress.settings])
 
   useEffect(() => {
-    setAmbientTrack(Math.min(2, Math.floor(progress.adventure.completedNodes / 3)))
-  }, [progress.adventure.completedNodes])
+    const regionIndex = REGION_BY_ID[progress.adventure.currentRegionId]?.order || 0
+    setAmbientTrack(regionIndex % AMBIENT_TRACKS.length)
+  }, [progress.adventure.currentRegionId])
 
   useEffect(() => () => {
     stopAmbient()
@@ -44,15 +46,22 @@ export default function App() {
   function unlockAudio() {
     if (audioUnlocked.current) return
     audioUnlocked.current = true
-    unlockAmbient(Math.min(2, Math.floor(progress.adventure.completedNodes / 3)))
+    const regionIndex = REGION_BY_ID[progress.adventure.currentRegionId]?.order || 0
+    unlockAmbient(regionIndex % AMBIENT_TRACKS.length)
   }
 
-  function startNode(nodeIndex, replay = false) {
+  function enterRegion(regionId) {
+    setProgress((current) => setCurrentRegion(current, regionId))
+    setView('region')
+  }
+
+  function startNode(regionId, nodeIndex, replay = false) {
     if (progress.adventure.activeRun) {
       setView('journey')
       return
     }
-    const run = createAdventureRun(progress, { nodeIndex, replay })
+    const run = createAdventureRun(progress, { regionId, nodeIndex, replay })
+    if (!run) return
     setProgress(storeActiveRun(progress, run))
     setRewardState(null)
     setView('journey')
@@ -82,23 +91,28 @@ export default function App() {
   }
 
   function replayReward() {
+    const regionId = rewardState?.run.regionId
     const nodeIndex = rewardState?.run.nodeIndex
-    if (nodeIndex === undefined) return
-    const run = createAdventureRun(progress, { nodeIndex, replay: true })
+    if (!regionId || nodeIndex === undefined) return
+    const run = createAdventureRun(progress, { regionId, nodeIndex, replay: true })
+    if (!run) return
     setProgress(storeActiveRun(progress, run))
     setRewardState(null)
     setView('journey')
   }
 
   const sharedPages = {
-    onBack: () => setView('map'),
+    onBack: () => setView('world'),
   }
 
+  const currentRegion = REGION_BY_ID[progress.adventure.currentRegionId] || REGIONS[0]
+
   return <div className={`app-shell ${progress.settings.reducedMotion ? 'reduce-motion' : ''}`} onPointerDownCapture={unlockAudio} onKeyDownCapture={unlockAudio}>
-    {view === 'map' && <AdventureMap progress={progress} onStart={startNode} onResume={() => setView('journey')} onCollection={() => setView('collection')} onRecords={() => setView('records')} onSettings={() => setSettingsOpen(true)} />}
-    {view === 'journey' && progress.adventure.activeRun && <AdventureExperience run={progress.adventure.activeRun} onDispatch={dispatchAdventure} onExit={() => setView('map')} />}
-    {view === 'reward' && rewardState && <RewardScreen {...rewardState} onMap={() => { setRewardState(null); setView('map') }} onReplay={replayReward} />}
-    {view === 'collection' && <CollectionScreen progress={progress} {...sharedPages} />}
+    {view === 'world' && <WorldAtlas progress={progress} onRegion={enterRegion} onCollection={() => setView('collection')} onRecords={() => setView('records')} onSettings={() => setSettingsOpen(true)} />}
+    {view === 'region' && <AdventureMap progress={progress} region={currentRegion} onStart={startNode} onResume={() => setView('journey')} onWorld={() => setView('world')} onCollection={() => setView('collection')} onRecords={() => setView('records')} onSettings={() => setSettingsOpen(true)} />}
+    {view === 'journey' && progress.adventure.activeRun && <AdventureExperience run={progress.adventure.activeRun} onDispatch={dispatchAdventure} onExit={() => setView('region')} />}
+    {view === 'reward' && rewardState && <RewardScreen {...rewardState} onMap={() => { const toWorld = Boolean(rewardState.reward?.nextRegionId); setRewardState(null); setView(toWorld ? 'world' : 'region') }} onReplay={replayReward} />}
+    {view === 'collection' && <CollectionScreen progress={progress} onSelectCompanion={(companionId) => setProgress((current) => selectCompanion(current, companionId))} {...sharedPages} />}
     {view === 'records' && <RecordsScreen progress={progress} {...sharedPages} />}
     {settingsOpen && <SettingsDialog progress={progress} onSettings={updateSettings} onDifficulty={updateDifficulty} onNextTrack={nextAmbientTrack} onClose={() => setSettingsOpen(false)} />}
   </div>

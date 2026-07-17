@@ -10,7 +10,8 @@ from PIL import Image, ImageFilter
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / ".trellis" / "tasks" / "07-16-wind-chime-valley" / "research" / "assets-source"
+LEGACY_SOURCE = ROOT / ".trellis" / "tasks" / "archive" / "2026-07" / "07-16-wind-chime-valley" / "research" / "assets-source"
+SOURCE = ROOT / ".trellis" / "tasks" / "07-17-five-region-content-assets" / "research" / "assets-source"
 PUBLIC = ROOT / "public" / "assets"
 MAP_DIR = PUBLIC / "maps"
 CHARACTER_DIR = PUBLIC / "characters"
@@ -73,18 +74,41 @@ def save_webp(image: Image.Image, path: Path, quality: int = 88, target_bytes: i
     current_quality = quality
     while True:
         image.save(path, "WEBP", quality=current_quality, method=6, lossless=lossless)
-        if not target_bytes or path.stat().st_size <= target_bytes or current_quality <= 58:
+        if not target_bytes or path.stat().st_size <= target_bytes or current_quality <= 42:
             return
         current_quality -= 4
 
 
-def crop_panorama() -> Image.Image:
-    source = Image.open(SOURCE / "wind-chime-valley.png").convert("RGB")
-    target_height = round(source.width * 9 / 16)
-    top = max(0, min(source.height - target_height, 64))
-    panorama = source.crop((0, top, source.width, top + target_height))
-    save_webp(panorama, MAP_DIR / "wind-chime-valley.webp", quality=82, target_bytes=400_000)
+def crop_panorama(source_path: Path, output_path: Path) -> Image.Image:
+    source = Image.open(source_path).convert("RGB")
+    target_ratio = 16 / 9
+    source_ratio = source.width / source.height
+    if source_ratio > target_ratio:
+        target_width = min(source.width, round(source.height * target_ratio))
+        left = (source.width - target_width) // 2
+        crop_box = (left, 0, left + target_width, source.height)
+    else:
+        target_height = min(source.height, round(source.width / target_ratio))
+        top = (source.height - target_height) // 2
+        crop_box = (0, top, source.width, top + target_height)
+    if crop_box[0] < 0 or crop_box[1] < 0 or crop_box[2] > source.width or crop_box[3] > source.height:
+        raise ValueError(f"panorama crop exceeds source bounds: {source_path}")
+    panorama = source.crop(crop_box)
+    save_webp(panorama, output_path, quality=82, target_bytes=400_000)
     return panorama
+
+
+def process_maps() -> Image.Image:
+    maps = {
+        "wind-chime-valley.webp": LEGACY_SOURCE / "wind-chime-valley.png",
+        "flow-rhyme-marsh.webp": SOURCE / "flow-rhyme-marsh.png",
+        "four-tone-city.webp": SOURCE / "four-tone-city.png",
+        "pinyin-workshop.webp": SOURCE / "pinyin-workshop.png",
+        "star-language-terrace.webp": SOURCE / "star-language-terrace-v2.png",
+        "world-atlas.webp": SOURCE / "world-atlas.png",
+    }
+    panoramas = {name: crop_panorama(path, MAP_DIR / name) for name, path in maps.items()}
+    return panoramas["wind-chime-valley.webp"]
 
 
 def process_characters() -> None:
@@ -93,25 +117,65 @@ def process_characters() -> None:
         "yinya-listen.webp": "yinya-listen-v2.png",
     }
     for output_name, source_name in sources.items():
-        character = square_object(Image.open(SOURCE / source_name), size=768, padding=24)
+        character = square_object(Image.open(LEGACY_SOURCE / source_name), size=768, padding=24)
         save_webp(character, CHARACTER_DIR / output_name, quality=88, target_bytes=400_000)
 
+    atlases = {
+        "lianlian": "lianlian-atlas.png",
+        "lingdou": "lingdou-atlas-v2.png",
+        "qiaoqiao": "qiaoqiao-atlas.png",
+        "xingdian": "xingdian-atlas.png",
+    }
+    for companion_id, source_name in atlases.items():
+        atlas = Image.open(SOURCE / source_name).convert("RGB")
+        half = atlas.width // 2
+        poses = {
+            "guide": atlas.crop((0, 0, half, atlas.height)),
+            "listen": atlas.crop((half, 0, atlas.width, atlas.height)),
+        }
+        for pose, image in poses.items():
+            character = square_object(image, size=768, padding=24)
+            save_webp(character, CHARACTER_DIR / f"{companion_id}-{pose}.webp", quality=88, target_bytes=400_000)
 
-def process_atlas() -> None:
-    atlas = Image.open(SOURCE / "word-atlas.png").convert("RGB")
-    names = [
-        "bag", "cat", "bell", "lamp",
-        "bird", "dog", "bridge", "river",
-        "fish", "moon", "ball", "cloud",
-        "door", "cow", "foot", "rice",
-    ]
+
+def process_atlas(atlas_path: Path, names: list[str | None]) -> None:
+    atlas = Image.open(atlas_path).convert("RGB")
     cell_width = atlas.width // 4
     cell_height = atlas.height // 4
     for index, name in enumerate(names):
+        if not name:
+            continue
         column = index % 4
         row = index // 4
         cell = atlas.crop((column * cell_width, row * cell_height, (column + 1) * cell_width, (row + 1) * cell_height))
         save_webp(square_object(cell), WORD_DIR / f"{name}.webp", quality=88, target_bytes=180_000)
+
+
+def process_atlases() -> None:
+    process_atlas(LEGACY_SOURCE / "word-atlas.png", [
+        "bag", "cat", "bell", "lamp",
+        "bird", "dog", "bridge", "river",
+        "fish", "moon", "ball", "cloud",
+        "door", "cow", "foot", "rice",
+    ])
+    process_atlas(SOURCE / "school-object-atlas.png", [
+        "book", "pencil", None, "eraser",
+        "desk", "chair", "cup", "umbrella",
+        "blackboard", "school", "bicycle", "bus",
+        "shirt", "shoes", None, "magnifier",
+    ])
+    process_atlas(SOURCE / "nature-object-atlas.png", [
+        "sun-new", "moon-new", "star", "rain-cloud",
+        "snow", "flower", "grass", "tree",
+        "forest", "mountain", "lake", "waterfall",
+        "rabbit", "butterfly", "frog", "panda",
+    ])
+    process_atlas(SOURCE / "home-food-object-atlas.png", [
+        "apple", "pear", "peach", "banana",
+        "watermelon", "bun", "noodles", "milk",
+        "bread", "tomato", "cucumber", "carrot",
+        "house", "table", "bowl", "car",
+    ])
 
 
 def scenic_word_crops(panorama: Image.Image) -> None:
@@ -156,17 +220,26 @@ def organic_mask(width: int, height: int, center: tuple[float, float], seed: int
 
 def build_masks() -> None:
     centers = [(0.12, 0.62), (0.25, 0.49), (0.39, 0.58), (0.53, 0.39), (0.66, 0.54), (0.79, 0.38), (0.89, 0.48)]
-    for index, center in enumerate(centers, start=1):
-        mask = organic_mask(768, 432, center, 1900 + index, 132, 112)
-        save_webp(mask, MAP_DIR / f"reveal-{index}.webp", lossless=True)
-    final_mask = organic_mask(512, 512, (0.5, 0.5), 2718, 205, 205)
-    save_webp(final_mask, MAP_DIR / "reveal-final.webp", lossless=True)
+    region_ids = ["wind-chime-valley", "flow-rhyme-marsh", "four-tone-city", "pinyin-workshop", "star-language-terrace"]
+    for region_index, region_id in enumerate(region_ids):
+        for index, center in enumerate(centers, start=1):
+            mask = organic_mask(768, 432, center, 1900 + region_index * 100 + index, 132, 112)
+            save_webp(mask, MAP_DIR / region_id / f"reveal-{index}.webp", lossless=True)
+        final_mask = organic_mask(768, 432, (0.5, 0.5), 2718 + region_index, 405, 238)
+        save_webp(final_mask, MAP_DIR / region_id / "reveal-final.webp", lossless=True)
+
+    world_points = [(0.07, 0.55), (0.29, 0.64), (0.52, 0.39), (0.78, 0.67), (0.94, 0.28)]
+    for region_id, center in zip(region_ids, world_points, strict=True):
+        mask = organic_mask(768, 432, center, 4100 + region_ids.index(region_id), 148, 122)
+        save_webp(mask, MAP_DIR / "world" / f"reveal-{region_id}.webp", lossless=True)
+    world_final = organic_mask(768, 432, (0.5, 0.5), 5100, 410, 240)
+    save_webp(world_final, MAP_DIR / "world" / "reveal-final.webp", lossless=True)
 
 
 def main() -> None:
-    panorama = crop_panorama()
+    panorama = process_maps()
     process_characters()
-    process_atlas()
+    process_atlases()
     scenic_word_crops(panorama)
     build_masks()
     for path in sorted(PUBLIC.rglob("*.webp")):

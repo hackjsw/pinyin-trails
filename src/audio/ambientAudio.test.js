@@ -2,9 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { AMBIENT_TRACKS, DEFAULT_BGM_VOLUME, configureAmbient, normalizeAudioVolume, setAmbientTrack, stopAmbient, unlockAmbient } from './ambientAudio.js'
 
-test('ambient catalog has three distinct local tracks and normalizes volume', () => {
-  assert.equal(AMBIENT_TRACKS.length, 3)
-  assert.equal(new Set(AMBIENT_TRACKS.map((track) => track.src)).size, 3)
+test('ambient catalog has five distinct local tracks and normalizes volume', () => {
+  assert.equal(AMBIENT_TRACKS.length, 5)
+  assert.equal(new Set(AMBIENT_TRACKS.map((track) => track.src)).size, 5)
   assert.ok(AMBIENT_TRACKS.every((track) => track.src.startsWith('/assets/audio/')))
   assert.equal(normalizeAudioVolume(-1), 0)
   assert.equal(normalizeAudioVolume(2), 1)

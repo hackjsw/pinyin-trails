@@ -36,6 +36,11 @@ test('recognizes legal written syllables and rejects impossible or misspelled fo
   ;['biong1', 'jü3', 'i1', 'vv3', 'shüi3', 'not-pinyin'].forEach((value) => assert.equal(isLegalSyllable(value), false, value))
 })
 
+test('accepts expanded legal piao and nong syllables', () => {
+  assert.equal(isLegalSyllable('piao4'), true)
+  assert.equal(isLegalSyllable('nong2'), true)
+})
+
 test('identifies whole-syllable recognition forms', () => {
   assert.equal(isWholeSyllable('zhi1'), true)
   assert.equal(isWholeSyllable('yue4'), true)

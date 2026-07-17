@@ -1,14 +1,20 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PINYIN_BY_ID } from '../content/pinyinContent.js'
-import { GAME_IDS, GAME_ROTATIONS, createChallenge, createJourneyChallenges, gamePlanForNode, rankReviewItems, validateGameRotation } from './training.js'
+import { REGIONS } from '../content/sceneContent.js'
+import { GAME_IDS, REGION_GAME_ROTATIONS, createChallenge, createJourneyChallenges, gamePlanForNode, rankReviewItems, validateGameRotation } from './training.js'
 
-test('seven authored plans use all eight families in every rolling three-node window', () => {
-  assert.equal(GAME_IDS.length, 8)
-  assert.equal(validateGameRotation(), true)
-  for (let index = 0; index <= GAME_ROTATIONS.length - 3; index += 1) {
-    assert.equal(new Set(GAME_ROTATIONS.slice(index, index + 3).flat()).size, 8)
-  }
+test('all five regional pools cover seven families in every rolling three-node window', () => {
+  assert.equal(GAME_IDS.length, 12)
+  REGIONS.forEach((region) => {
+    const rotations = REGION_GAME_ROTATIONS[region.id]
+    assert.equal(region.gamePool.length, 7)
+    assert.equal(validateGameRotation(rotations, region.gamePool), true, region.id)
+    for (let index = 0; index <= rotations.length - 3; index += 1) {
+      const covered = new Set(rotations.slice(index, index + 3).flat())
+      region.gamePool.forEach((game) => assert.equal(covered.has(game), true, `${region.id}: ${game}`))
+    }
+  })
   assert.notDeepEqual([...gamePlanForNode(0)].sort(), [...gamePlanForNode(1)].sort())
 })
 
@@ -20,6 +26,22 @@ test('challenge creation is deterministic and materializes three distinct games'
   assert.equal(new Set(first.map((challenge) => challenge.game)).size, 3)
   assert.equal(new Set(first.map((challenge) => challenge.id)).size, 3)
   first.forEach((challenge) => assert.ok(challenge.itemIds.includes(challenge.targetId)))
+})
+
+test('four new game families materialize their required authored payloads', () => {
+  const shared = { regionId: REGIONS[1].id, nodeIndex: 1, seed: 404, now: '2026-07-16T12:00:00.000Z' }
+  const mouth = createChallenge({ ...shared, game: 'mouth-shape-match' })
+  const sorting = createChallenge({ ...shared, game: 'sound-sort' })
+  const beats = createChallenge({ ...shared, game: 'syllable-beats' })
+  const sentence = createChallenge({ ...shared, game: 'sentence-echo' })
+  assert.ok(mouth.mouthShapeId)
+  assert.ok(sorting.sortCaseId)
+  assert.ok(beats.wordId)
+  assert.ok(sentence.sentenceId)
+  ;[mouth, sorting, beats, sentence].forEach((challenge) => {
+    assert.equal(challenge.regionId, REGIONS[1].id)
+    assert.ok(challenge.itemIds.includes(challenge.targetId))
+  })
 })
 
 test('due and recently confused content ranks ahead of mastered content', () => {

@@ -10,7 +10,10 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "test": "node --test",
+    "generate:curriculum": "node scripts/generate_curriculum.mjs",
+    "generate:pronunciation": "node scripts/generate_pronunciation.mjs",
     "generate:narration": "node scripts/generate_narration.mjs",
+    "generate:bgm": "python scripts/generate_bgm.py",
     "deploy:cf": "npx wrangler pages deploy dist --project-name pinyin-trails"
   },
   "dependencies": {

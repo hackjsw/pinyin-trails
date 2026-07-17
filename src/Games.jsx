@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, Check, Ear, Eye, GripVertical, MousePointer2, Move, RotateCcw, Send, Sparkles, Volume2, Waves } from 'lucide-react'
-import { PINYIN_BY_ID, PINYIN_ITEMS, SPELLING_CASES, WORD_BY_ID, WORD_ITEMS } from './content/pinyinContent.js'
+import { MOUTH_SHAPE_BY_ID, MOUTH_SHAPES, PINYIN_BY_ID, PINYIN_ITEMS, SENTENCE_BY_ID, SORT_CASE_BY_ID, SPELLING_CASES, WORD_BY_ID, WORD_ITEMS } from './content/pinyinContent.js'
+import { COMPANION_BY_ID } from './content/storyContent.js'
 import { canAssemblePinyinParts, markPinyin, stripTone } from './domain/pinyinRules.js'
 import { GAME_FAMILIES, seededShuffle } from './domain/training.js'
 import { speakPinyinItem } from './audio/pronunciationAudio.js'
@@ -17,10 +18,29 @@ const GAME_NARRATION_CUES = Object.freeze({
   'picture-search': 'game-picture-search',
   'spelling-repair': 'game-spelling-repair',
   'word-team': 'game-word-team',
+  'mouth-shape-match': 'game-mouth-shape-match',
+  'sound-sort': 'game-sound-sort',
+  'syllable-beats': 'game-syllable-beats',
+  'sentence-echo': 'game-sentence-echo',
 })
 
 function unique(values) {
   return [...new Set(values.filter((value) => value !== undefined && value !== null))]
+}
+
+function assistHint(challenge, target, fallback, specific = '') {
+  if (!challenge.assist) return fallback
+  const companion = COMPANION_BY_ID[challenge.companionId]
+  if (!companion) return fallback
+  if (specific) return `${companion.name}来帮忙：${specific}`
+  if (companion.abilityId === 'final-shape') return `涟涟画出水纹口型：再听韵尾 ${target?.final || ''}，看嘴巴怎样变化。`
+  if (companion.abilityId === 'tone-contour') {
+    const route = TONE_ROUTE_COPY[target?.tone]
+    return `铃豆亮起钟光：${route ? `${route.name}${route.cue}` : '先听声音的高低'}，再试一次。`
+  }
+  if (companion.abilityId === 'remove-part') return '巧巧敲了敲机关：先检查开头、韵尾和声调，换掉不合适的零件。'
+  if (companion.abilityId === 'chunk-replay') return '星点把声音放慢分开了：先听第一小段，再接后面的声音。'
+  return '音芽按顺序提醒：先听一遍，再看画面，最后点答案。'
 }
 
 function completeSyllableOptions(target, optionIds, seed) {
@@ -75,13 +95,14 @@ function FeedbackBar({ feedback, mistakes, success }) {
 function GameFrame({ challenge, prompt, detail, narrationCue, mistakes, feedback, success, onContinue, children }) {
   const info = GAME_FAMILIES[challenge.game]
   const storyMission = challenge.storyMission
+  const companion = challenge.assist ? COMPANION_BY_ID[challenge.companionId] : null
   const instruction = storyMission ? `${storyMission.title}。${storyMission.text}。先听提示，再看画面，最后点答案。` : `${prompt}。${detail || ''}`
   const cue = storyMission?.cue || narrationCue || GAME_NARRATION_CUES[challenge.game]
   return <section className={`game-card game-${challenge.game}`} style={{ '--game-accent': info.color }}>
     <header className="game-heading">
       <span className="game-mark" aria-hidden="true">{info.mark}</span>
-      <div className="game-heading-copy">{storyMission && <div className="story-mission"><Sparkles aria-hidden="true" /><span><small>山谷任务 {storyMission.step}/3</small><strong>{storyMission.title}</strong><p>{storyMission.text}</p></span></div>}<small>{info.name}</small><div className="game-prompt-row"><h1>{prompt}</h1><div className="pre-reader-tools"><NarrationButton cue={cue} text={instruction} auto autoKey={`${cue}:${instruction}`} label="播放玩法语音提示" /><ActionPictograms /></div></div>{detail && <p>{detail}</p>}</div>
-      <span className="mistake-counter">试了 {mistakes + 1} 次</span>
+      <div className="game-heading-copy">{storyMission && <div className="story-mission"><Sparkles aria-hidden="true" /><span><small>声音任务 {storyMission.step}/3</small><strong>{storyMission.title}</strong><p>{storyMission.text}</p></span></div>}<small>{info.name}</small><div className="game-prompt-row"><h1>{prompt}</h1><div className="pre-reader-tools"><NarrationButton cue={cue} text={instruction} auto autoKey={`${cue}:${instruction}`} label="播放玩法语音提示" /><ActionPictograms /></div></div>{detail && <p>{detail}</p>}</div>
+      <div className="game-heading-meta">{companion && <span className="game-companion" title={`${companion.name}正在同行`}><img src={companion.listenImage} alt="" /><b>{companion.name}</b></span>}<span className="mistake-counter">试了 {mistakes + 1} 次</span></div>
     </header>
     <FeedbackBar feedback={feedback} mistakes={mistakes} success={success} />
     <div className="game-board">{children}</div>
@@ -128,7 +149,7 @@ function InitialSearchGame({ challenge, onComplete }) {
     const confused = challenge.optionIds.map((id) => PINYIN_BY_ID[id]).find((item) => item?.initial === initial)
     setConfusionId(confused?.id || null)
     setMistakes((value) => value + 1)
-    setFeedback(challenge.assist ? `音芽提示：先看口型，再感受气流。${target.initial === 'b' ? 'b 的气流轻一些。' : ''}` : '这个起音很像，再听一次。')
+    setFeedback(assistHint(challenge, target, '这个起音很像，再听一次。'))
   }
 
   function chooseComplete(id) {
@@ -140,7 +161,7 @@ function InitialSearchGame({ challenge, onComplete }) {
       setFeedback(target.whole ? `找到了！${formatTargetInWord(target)}读作 ${target.marked}，是整体认读音节。` : `找到了！${formatTargetInWord(target)}读作 ${target.marked}。`)
     } else {
       setMistakes((value) => value + 1)
-      setFeedback(challenge.assist ? `音芽提示：先听词语「${target.word}」，再找「${target.hanzi}」的完整读音。` : '这个完整音节还不一样，再听一次。')
+      setFeedback(assistHint(challenge, target, '这个完整音节还不一样，再听一次。'))
     }
   }
 
@@ -180,7 +201,7 @@ function FinalMatchGame({ challenge, onComplete }) {
       setFeedback(`清泉接住了 ${final}，读作 ${target.marked}。`)
     } else {
       setMistakes((value) => value + 1)
-      setFeedback(challenge.assist ? `音芽做出口型：${target.final.includes('a') ? '嘴巴张开一些。' : '嘴形慢慢收拢。'}` : '泉水没有亮，再换一块韵母。')
+      setFeedback(assistHint(challenge, target, '泉水没有亮，再换一块韵母。'))
     }
   }
 
@@ -199,6 +220,7 @@ function FinalMatchGame({ challenge, onComplete }) {
 }
 
 const TONE_POINTS = Object.freeze({
+  0: [[30, 50], [40, 50], [50, 50], [60, 50], [70, 50]],
   1: [[8, 35], [29, 35], [50, 35], [71, 35], [92, 35]],
   2: [[8, 72], [29, 61], [50, 49], [71, 35], [92, 18]],
   3: [[8, 30], [29, 52], [50, 70], [71, 48], [92, 24]],
@@ -206,6 +228,7 @@ const TONE_POINTS = Object.freeze({
 })
 
 const TONE_ROUTE_COPY = Object.freeze({
+  0: { name: '轻声', cue: '轻轻短短' },
   1: { name: '一声', cue: '平平地走' },
   2: { name: '二声', cue: '往上扬' },
   3: { name: '三声', cue: '先降再扬' },
@@ -239,10 +262,11 @@ function ToneTraceGame({ challenge, onComplete }) {
   const [attempts, setAttempts] = useState(0)
   const [phase, setPhase] = useState('route')
   const [hasListened, setHasListened] = useState(false)
-  const [feedback, setFeedback] = useState('先点「听目标词语」，再从四条路线里选一条。')
+  const routeTones = target.tone === 0 ? [0, 1, 4] : [1, 2, 3, 4]
+  const [feedback, setFeedback] = useState(`先点「听目标词语」，再从${routeTones.length === 3 ? '三' : '四'}条路线里选一条。`)
   const [success, setSuccess] = useState(false)
   const base = stripTone(target.numbered)
-  const markedOptions = useMemo(() => seededShuffle([1, 2, 3, 4].map((tone) => markPinyin(`${base}${tone}`)), challenge.seed + 17), [base, challenge.seed])
+  const markedOptions = useMemo(() => seededShuffle((target.tone === 0 ? [0, 1, 2] : [1, 2, 3, 4]).map((tone) => markPinyin(`${base}${tone}`)), challenge.seed + 17), [base, challenge.seed, target.tone])
 
   function listen() {
     setHasListened(true)
@@ -258,7 +282,7 @@ function ToneTraceGame({ challenge, onComplete }) {
     } else {
       setMistakes((value) => value + 1)
       setAttempts((value) => value + 1)
-      setFeedback('这条路线和声音的高低不一样。再听一次，换一条。')
+      setFeedback(assistHint(challenge, target, '这条路线和声音的高低不一样。再听一次，换一条。'))
     }
   }
 
@@ -270,13 +294,13 @@ function ToneTraceGame({ challenge, onComplete }) {
       setFeedback(`${target.marked} 的高低和符号都回来了。`)
     } else {
       setMistakes((value) => value + 1)
-      setFeedback('符号的位置或方向还不对。')
+      setFeedback(assistHint(challenge, target, '符号的位置或方向还不对。'))
     }
   }
 
   return <GameFrame challenge={challenge} prompt="听声调，领纸鸢飞过屋檐" detail={`${formatToneTraceDetail(phase, target)} 目标：${formatTargetInWord(target)}`} narrationCue={phase === 'mark' ? 'game-tone-mark' : 'game-tone-route'} mistakes={mistakes} feedback={feedback} success={success} onContinue={() => finish({ mistakes, attempts: Math.max(attempts, 1), itemResults: [itemResult(target, mistakes, Math.max(attempts, 1))] })}>
     <PronounceButton item={target} label="听目标词语" onPlay={listen} />
-    {phase === 'route' && <div className="tone-routes">{[1, 2, 3, 4].map((tone) => <button className="tone-route-option" key={tone} onClick={() => chooseRoute(tone)} disabled={!hasListened} aria-label={`选择${TONE_ROUTE_COPY[tone].name}：${TONE_ROUTE_COPY[tone].cue}`}>
+    {phase === 'route' && <div className="tone-routes">{routeTones.map((tone) => <button className="tone-route-option" key={tone} onClick={() => chooseRoute(tone)} disabled={!hasListened} aria-label={`选择${TONE_ROUTE_COPY[tone].name}：${TONE_ROUTE_COPY[tone].cue}`}>
       <span className="tone-route-copy"><strong>{TONE_ROUTE_COPY[tone].name}</strong><small>{TONE_ROUTE_COPY[tone].cue}</small></span>
       <span className="tone-route-line"><ToneLine tone={tone} /></span>
     </button>)}</div>}
@@ -313,7 +337,12 @@ function SyllableBuildGame({ challenge, onComplete }) {
       setFeedback(formatSyllableBuildSuccess(selected, target.marked))
     } else {
       setMistakes((value) => value + 1)
-      setFeedback(challenge.assist ? `音芽提示：先听词语「${target.word}」，再找「${target.hanzi}」的开头和结尾。` : '有一个零件不合适，换一换。')
+      if (COMPANION_BY_ID[challenge.companionId]?.abilityId === 'remove-part') {
+        const wrongKey = ['initial', 'final', 'tone'].find((key) => selected[key] !== target[key])
+        if (wrongKey) setSelected((current) => ({ ...current, [wrongKey]: null }))
+        const labels = { initial: '声母', final: '韵母', tone: '声调' }
+        setFeedback(assistHint(challenge, target, '有一个零件不合适，换一换。', `已经取下不合适的${labels[wrongKey] || '零件'}。`))
+      } else setFeedback(assistHint(challenge, target, '有一个零件不合适，换一换。'))
     }
   }
 
@@ -326,7 +355,7 @@ function SyllableBuildGame({ challenge, onComplete }) {
       setFeedback(target.whole ? `找到了！${formatTargetInWord(target)}读作 ${target.marked}，是整体认读音节。` : `找到了！${formatTargetInWord(target)}读作 ${target.marked}。`)
     } else {
       setMistakes((value) => value + 1)
-      setFeedback(challenge.assist ? `音芽提示：先听词语「${target.word}」，再找「${target.hanzi}」的完整读音。` : '这个完整音节还不一样，再听一次。')
+      setFeedback(assistHint(challenge, target, '这个完整音节还不一样，再听一次。'))
     }
   }
 
@@ -377,7 +406,7 @@ function ListenStonesGame({ challenge, onComplete }) {
       setCracked((current) => [...new Set([...current, id])])
       setConfusionId(id)
       setOptions(seededShuffle(allOptions, challenge.seed + nextAttempts * 19))
-      setFeedback(challenge.assist ? '音芽把叶耳凑近了：注意开头和声调一起听。' : '近音石阶混进来了，再听一次。')
+      setFeedback(assistHint(challenge, target, '近音石阶混进来了，再听一次。'))
     }
   }
 
@@ -407,7 +436,7 @@ function PictureSearchGame({ challenge, onComplete }) {
     } else {
       setMistakes((value) => value + 1)
       setConfusionId(id)
-      setFeedback('这幅图读成别的音，再找找。')
+      setFeedback(assistHint(challenge, target, '这幅图读成别的音，再找找。'))
     }
   }
 
@@ -434,7 +463,7 @@ function SpellingRepairGame({ challenge, onComplete }) {
       setFeedback(spelling.rule)
     } else {
       setMistakes((current) => current + 1)
-      setFeedback('这处还没有修好，看看两点和声调站在哪里。')
+      setFeedback(assistHint(challenge, target, '这处还没有修好，看看两点和声调站在哪里。'))
     }
   }
 
@@ -465,7 +494,7 @@ function WordTeamGame({ challenge, onComplete }) {
     const expected = correctItems[selected.length]
     if (tile.item.id !== expected.id) {
       setMistakes((value) => value + 1)
-      setFeedback('这个音节还没有排到这里，换一块。')
+      setFeedback(assistHint(challenge, expected, '这个音节还没有排到这里，换一块。'))
       return
     }
     const next = [...selected, tile.key]
@@ -481,6 +510,146 @@ function WordTeamGame({ challenge, onComplete }) {
   </GameFrame>
 }
 
+function MouthShapeMatchGame({ challenge, onComplete }) {
+  const target = PINYIN_BY_ID[challenge.targetId]
+  const correctShape = MOUTH_SHAPE_BY_ID[challenge.mouthShapeId]
+  const finish = useCompleteOnce(challenge, onComplete)
+  const options = useMemo(() => seededShuffle([correctShape, ...seededShuffle(MOUTH_SHAPES.filter((shape) => shape.id !== correctShape.id), challenge.seed).slice(0, 2)], challenge.seed + 17), [challenge.seed, correctShape])
+  const [mistakes, setMistakes] = useState(0)
+  const [attempts, setAttempts] = useState(0)
+  const [feedback, setFeedback] = useState('')
+  const [success, setSuccess] = useState(false)
+
+  function choose(shape) {
+    if (success) return
+    const nextAttempts = attempts + 1
+    setAttempts(nextAttempts)
+    if (shape.id === correctShape.id) {
+      setSuccess(true)
+      setFeedback(`看对了！${target.final} 要用${correctShape.name}，${correctShape.cue}。`)
+    } else {
+      setMistakes((value) => value + 1)
+      setFeedback(assistHint(challenge, target, '这个口型还不一样，再听一次。', correctShape.cue))
+    }
+  }
+
+  return <GameFrame challenge={challenge} prompt="听声音，找到一样的口型" detail={`听${formatTargetInWord(target)}，观察韵母 ${target.final}。`} mistakes={mistakes} feedback={feedback} success={success} onContinue={() => finish({ mistakes, attempts, itemResults: [itemResult(target, mistakes, attempts)] })}>
+    <div className="mouth-match-layout"><div className="prompt-object"><img src={target.image} alt={target.word} /><PronounceButton item={target} label="听目标声音" /></div><div className="mouth-shape-grid">{options.map((shape) => <button key={shape.id} className={success && shape.id === correctShape.id ? 'is-correct' : ''} onClick={() => choose(shape)} disabled={success}><span className={`mouth-glyph ${shape.id}`} aria-hidden="true"><i /></span><strong>{shape.name}</strong><small>{shape.cue}</small></button>)}</div></div>
+  </GameFrame>
+}
+
+function SoundSortGame({ challenge, onComplete }) {
+  const sortCase = SORT_CASE_BY_ID[challenge.sortCaseId]
+  const finish = useCompleteOnce(challenge, onComplete)
+  const allItems = useMemo(() => seededShuffle(sortCase.categories.flatMap((category) => category.itemIds.map((itemId) => ({ itemId, categoryId: category.id }))), challenge.seed + 23), [challenge.seed, sortCase])
+  const [itemIndex, setItemIndex] = useState(0)
+  const [sorted, setSorted] = useState([])
+  const [mistakes, setMistakes] = useState(0)
+  const [attempts, setAttempts] = useState(0)
+  const [feedback, setFeedback] = useState('')
+  const success = itemIndex >= allItems.length
+  const current = success ? null : allItems[itemIndex]
+  const target = PINYIN_BY_ID[current?.itemId || allItems[0].itemId]
+
+  function place(categoryId) {
+    if (!current) return
+    const nextAttempts = attempts + 1
+    setAttempts(nextAttempts)
+    if (categoryId !== current.categoryId) {
+      setMistakes((value) => value + 1)
+      setFeedback(assistHint(challenge, target, '这块声音还没有回到自己的小屋。'))
+      return
+    }
+    const nextSorted = [...sorted, current.itemId]
+    setSorted(nextSorted)
+    setItemIndex((value) => value + 1)
+    setFeedback(nextSorted.length === allItems.length ? '所有声音都回到了正确的小屋。' : '放对了，下一块声音来了。')
+  }
+
+  return <GameFrame challenge={challenge} prompt="把声音送回自己的小屋" detail={sortCase.prompt} mistakes={mistakes} feedback={feedback} success={success} onContinue={() => finish({ mistakes, attempts, correct: allItems.length, itemResults: allItems.map(({ itemId }) => itemResult(PINYIN_BY_ID[itemId], mistakes, attempts)) })}>
+    <div className="sound-sort-layout"><div className="sort-progress" aria-label={`已分类 ${sorted.length}/${allItems.length}`}>{allItems.map((entry, index) => <i key={`${entry.itemId}-${index}`} className={index < sorted.length ? 'is-done' : index === sorted.length ? 'is-current' : ''} />)}</div>{current && <div className="sort-card"><strong>{target.marked}</strong><small>{target.word}</small><PronounceButton item={target} label="听这块声音" /></div>}<div className="sort-homes">{sortCase.categories.map((category) => <button key={category.id} onClick={() => place(category.id)} disabled={success}><span>{category.label}</span><small>{sorted.filter((id) => category.itemIds.includes(id)).length} 块</small></button>)}</div></div>
+  </GameFrame>
+}
+
+function SyllableBeatsGame({ challenge, onComplete }) {
+  const word = WORD_BY_ID[challenge.wordId]
+  const correctItems = word.syllables.map((syllable) => PINYIN_BY_ID[syllable.itemId])
+  const finish = useCompleteOnce(challenge, onComplete)
+  const countOptions = useMemo(() => seededShuffle(unique([correctItems.length, Math.max(1, correctItems.length - 1), Math.min(4, correctItems.length + 1)]), challenge.seed + 31), [challenge.seed, correctItems.length])
+  const tiles = useMemo(() => seededShuffle(correctItems.map((item, index) => ({ key: `${item.id}-${index}`, item })), challenge.seed + 37), [challenge.seed, correctItems])
+  const [phase, setPhase] = useState('count')
+  const [selected, setSelected] = useState([])
+  const [mistakes, setMistakes] = useState(0)
+  const [attempts, setAttempts] = useState(0)
+  const [feedback, setFeedback] = useState('')
+  const success = phase === 'done'
+
+  function chooseCount(count) {
+    const nextAttempts = attempts + 1
+    setAttempts(nextAttempts)
+    if (count !== correctItems.length) {
+      setMistakes((value) => value + 1)
+      setFeedback(assistHint(challenge, correctItems[0], '再听一次，每听见一拍就在心里点一下。'))
+      return
+    }
+    setPhase('order')
+    setFeedback(`听见了 ${count} 拍，现在把音节放到竹鼓上。`)
+  }
+
+  function chooseTile(tile) {
+    if (phase !== 'order' || selected.includes(tile.key)) return
+    const nextAttempts = attempts + 1
+    setAttempts(nextAttempts)
+    const expected = correctItems[selected.length]
+    if (tile.item.id !== expected.id) {
+      setMistakes((value) => value + 1)
+      setFeedback(assistHint(challenge, expected, '这一拍的声音还没有轮到，再听词语。'))
+      return
+    }
+    const next = [...selected, tile.key]
+    setSelected(next)
+    if (next.length === correctItems.length) {
+      setPhase('done')
+      setFeedback(`${correctItems.map((item) => item.marked).join(' · ')}，${word.word}一共有 ${correctItems.length} 拍。`)
+    } else setFeedback('这一拍放对了，继续听下一拍。')
+  }
+
+  return <GameFrame challenge={challenge} prompt={phase === 'count' ? '听词语，拍出几个音节' : '把每一拍的音节放回去'} detail={`看图听「${word.word}」，先数拍，再排序。`} mistakes={mistakes} feedback={feedback} success={success} onContinue={() => finish({ mistakes, attempts, correct: correctItems.length, itemResults: correctItems.map((item) => itemResult(item, mistakes, attempts)) })}>
+    <div className="syllable-beats-layout"><div className="prompt-object"><img src={word.image} alt={word.word} /><strong>{word.word}</strong><PronounceButton item={correctItems[0]} label="听完整词语" /></div>{phase === 'count' ? <div className="beat-count-options">{countOptions.map((count) => <button key={count} onClick={() => chooseCount(count)}><span>{Array.from({ length: count }, (_entry, index) => <i key={index} />)}</span><strong>{count} 拍</strong></button>)}</div> : <><div className="bamboo-drums">{correctItems.map((item, index) => <span key={`${item.id}-${index}`} className={selected[index] ? 'is-filled' : ''}><i>{index + 1}</i><b>{selected[index] ? item.marked : '？'}</b></span>)}</div><div className="beat-tiles">{tiles.map((tile) => <button key={tile.key} onClick={() => chooseTile(tile)} disabled={selected.includes(tile.key) || success}>{tile.item.marked}</button>)}</div></>}</div>
+  </GameFrame>
+}
+
+function SentenceEchoGame({ challenge, onComplete }) {
+  const sentence = SENTENCE_BY_ID[challenge.sentenceId]
+  const chunks = sentence.chunks.map((chunk) => ({ ...chunk, word: WORD_BY_ID[chunk.wordId] }))
+  const finish = useCompleteOnce(challenge, onComplete)
+  const tiles = useMemo(() => seededShuffle(chunks.map((chunk, index) => ({ ...chunk, key: `${chunk.wordId}-${index}` })), challenge.seed + 41), [challenge.seed, chunks])
+  const [selected, setSelected] = useState([])
+  const [mistakes, setMistakes] = useState(0)
+  const [attempts, setAttempts] = useState(0)
+  const [feedback, setFeedback] = useState('先逐个听，再选择第一段。')
+  const success = selected.length === chunks.length
+
+  function choose(tile) {
+    if (success || selected.includes(tile.key)) return
+    const nextAttempts = attempts + 1
+    setAttempts(nextAttempts)
+    if (tile.wordId !== chunks[selected.length].wordId) {
+      setMistakes((value) => value + 1)
+      setFeedback(assistHint(challenge, chunks[0].word.syllables[0] ? PINYIN_BY_ID[chunks[0].word.syllables[0].itemId] : null, '这段声音还没有轮到，再逐个听听。'))
+      return
+    }
+    const next = [...selected, tile.key]
+    setSelected(next)
+    setFeedback(next.length === chunks.length ? `传声完成：${sentence.text}` : '这一段接好了，继续选择下一段。')
+  }
+
+  const itemResults = chunks.flatMap((chunk) => chunk.word.syllables.map((syllable) => itemResult(PINYIN_BY_ID[syllable.itemId], mistakes, attempts)))
+  return <GameFrame challenge={challenge} prompt="听短句，把声音按顺序传下去" detail="小喇叭只负责试听，旁边的箭头才会选择。" mistakes={mistakes} feedback={feedback} success={success} onContinue={() => finish({ mistakes, attempts, correct: chunks.length, itemResults })}>
+    <div className="sentence-echo-layout"><div className="sentence-slots">{chunks.map((chunk, index) => <span key={`${chunk.wordId}-${index}`} className={selected[index] ? 'is-filled' : ''}>{selected[index] ? chunk.text : index + 1}</span>)}</div><div className="sentence-tiles">{tiles.map((tile) => <div key={tile.key} className={selected.includes(tile.key) ? 'is-used' : ''}><NarrationButton cue={`sentence-chunk-${tile.wordId}`} text={tile.text} label={`播放短句片段：${tile.text}`} /><button onClick={() => choose(tile)} disabled={selected.includes(tile.key) || success}><span>{tile.text}</span><Send /></button></div>)}</div></div>
+  </GameFrame>
+}
+
 const GAME_COMPONENTS = Object.freeze({
   'initial-search': InitialSearchGame,
   'final-match': FinalMatchGame,
@@ -490,6 +659,10 @@ const GAME_COMPONENTS = Object.freeze({
   'picture-search': PictureSearchGame,
   'spelling-repair': SpellingRepairGame,
   'word-team': WordTeamGame,
+  'mouth-shape-match': MouthShapeMatchGame,
+  'sound-sort': SoundSortGame,
+  'syllable-beats': SyllableBeatsGame,
+  'sentence-echo': SentenceEchoGame,
 })
 
 export function GameShell({ challenge, onComplete }) {
@@ -503,6 +676,9 @@ function synthesisAnswer(phase) {
   if (phase.game === 'final-match') return target.final
   if (phase.game === 'spelling-repair') return SPELLING_BY_ID[phase.spellingCaseId].correct
   if (phase.game === 'word-team') return WORD_BY_ID[phase.wordId].word
+  if (phase.game === 'mouth-shape-match') return MOUTH_SHAPE_BY_ID[phase.mouthShapeId].name
+  if (phase.game === 'syllable-beats') return WORD_BY_ID[phase.wordId].word
+  if (phase.game === 'sentence-echo') return SENTENCE_BY_ID[phase.sentenceId].text
   return target.marked
 }
 
@@ -513,6 +689,9 @@ function synthesisOptions(phase, seed) {
   if (phase.game === 'final-match') return seededShuffle(unique([target.final, ...phase.optionIds.map((id) => PINYIN_BY_ID[id]?.final), 'a', 'i', 'u', 'ao', 'eng', 'üe']).slice(0, 3), seed)
   if (phase.game === 'spelling-repair') return seededShuffle([...SPELLING_BY_ID[phase.spellingCaseId].options], seed)
   if (phase.game === 'word-team') return seededShuffle(unique([WORD_BY_ID[phase.wordId].word, ...WORD_ITEMS.map((word) => word.word)]).slice(0, 3), seed)
+  if (phase.game === 'mouth-shape-match') return seededShuffle(unique([MOUTH_SHAPE_BY_ID[phase.mouthShapeId].name, ...MOUTH_SHAPES.map((shape) => shape.name)]).slice(0, 3), seed)
+  if (phase.game === 'syllable-beats') return seededShuffle(unique([WORD_BY_ID[phase.wordId].word, ...WORD_ITEMS.map((word) => word.word)]).slice(0, 3), seed)
+  if (phase.game === 'sentence-echo') return seededShuffle(unique([SENTENCE_BY_ID[phase.sentenceId].text, ...Object.values(SENTENCE_BY_ID).map((sentence) => sentence.text)]).slice(0, 3), seed)
   return seededShuffle(unique([target.marked, ...phase.optionIds.map((id) => PINYIN_BY_ID[id]?.marked)]).slice(0, 3), seed)
 }
 

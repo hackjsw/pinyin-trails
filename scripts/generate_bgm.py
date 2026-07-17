@@ -77,8 +77,10 @@ def compose(style: str) -> np.ndarray:
         "valley": [0, 2, 4, 2, 1, 0, 3, 2],
         "reeds": [0, 1, 3, 4, 3, 1, 2, 0],
         "summit": [0, 3, 4, 2, 4, 3, 1, 0],
+        "workshop": [0, 2, 1, 3, 2, 4, 1, 0],
+        "moon": [0, 4, 3, 1, 2, 4, 2, 0],
     }
-    roots = {"valley": 50, "reeds": 52, "summit": 55}
+    roots = {"valley": 50, "reeds": 52, "summit": 55, "workshop": 48, "moon": 57}
     add_drone(track, roots[style] - 12, 0.055)
 
     for measure in range(12):
@@ -89,12 +91,14 @@ def compose(style: str) -> np.ndarray:
             midi = roots[style] + pentatonic[note_index] + octave
             start = measure * 4 + step * 0.92
             pan = -0.34 + ((measure + step) % 5) * 0.17
-            if style == "reeds" and step in (0, 2):
+            if style in ("reeds", "moon") and step in (0, 2):
                 add_voice(track, start, 2.8, flute(midi + 12, 2.8), pan, 0.14)
             else:
                 add_voice(track, start, 2.1, pluck(midi, 2.1), pan, 0.16 if style != "summit" else 0.13)
-        if style == "summit" or measure % 4 == 3:
+        if style in ("summit", "moon") or measure % 4 == 3:
             add_voice(track, measure * 4 + 2.7, 4.0, bell(roots[style] + 12 + pentatonic[(measure + 2) % 5], 4.0), 0.22, 0.12)
+        if style == "workshop":
+            add_voice(track, measure * 4 + 1.8, 1.8, bell(roots[style] + pentatonic[(measure + 1) % 5], 1.8), -0.18, 0.07)
 
     ambience = np.random.default_rng(20260716).normal(0, 0.0035, track.shape[0])
     kernel = np.ones(140) / 140
@@ -130,6 +134,8 @@ def main() -> None:
     write_track("valley-breeze", "valley")
     write_track("reed-water", "reeds")
     write_track("summit-bells", "summit")
+    write_track("workshop-clockwork", "workshop")
+    write_track("moonlit-terrace", "moon")
 
 
 if __name__ == "__main__":

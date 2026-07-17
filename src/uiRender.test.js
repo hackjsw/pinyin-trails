@@ -6,22 +6,34 @@ import { createServer } from 'vite'
 import { createAdventureRun, emptyProgress } from './domain/adventure.js'
 import { createChallenge, createJourneyChallenges, createSynthesisChallenge, GAME_FAMILIES, GAME_IDS } from './domain/training.js'
 
-test('map, settings, all eight games, and synthesis render from real domain payloads', async () => {
+test('world, region map, settings, all twelve games, and synthesis render from real domain payloads', async () => {
   const vite = await createServer({ appType: 'custom', logLevel: 'silent', server: { middlewareMode: true } })
   try {
     const adventure = await vite.ssrLoadModule('/src/Adventure.jsx')
     const games = await vite.ssrLoadModule('/src/Games.jsx')
     const progress = emptyProgress()
     const noOp = () => {}
-    const map = renderToStaticMarkup(React.createElement(adventure.AdventureMap, {
+    const world = renderToStaticMarkup(React.createElement(adventure.WorldAtlas, {
       progress,
-      onStart: noOp,
-      onResume: noOp,
+      onRegion: noOp,
       onCollection: noOp,
       onRecords: noOp,
       onSettings: noOp,
     }))
-    assert.ok(map.includes('声韵山海'))
+    assert.ok(world.includes('月亮听一听'))
+    assert.equal((world.match(/class="world-region/g) || []).length, 5)
+    assert.ok(world.includes('播放风铃谷语音介绍'))
+
+    const map = renderToStaticMarkup(React.createElement(adventure.AdventureMap, {
+      progress,
+      onStart: noOp,
+      onResume: noOp,
+      onWorld: noOp,
+      onCollection: noOp,
+      onRecords: noOp,
+      onSettings: noOp,
+    }))
+    assert.ok(map.includes('月亮听一听'))
     assert.equal((map.match(/class="map-node/g) || []).length, 7)
     assert.ok(map.includes('播放第 1 站语音提示'))
 
@@ -51,7 +63,7 @@ test('map, settings, all eight games, and synthesis render from real domain payl
     assert.ok(interludeMarkup.includes('门缝亮了'))
 
     const storyChallengeMarkup = renderToStaticMarkup(React.createElement(adventure.AdventureExperience, { run: { ...storyRun, stage: 'challenge', choice: 'listen' }, onDispatch: noOp, onExit: noOp }))
-    assert.ok(storyChallengeMarkup.includes('山谷任务 1/3'))
+    assert.ok(storyChallengeMarkup.includes('声音任务 1/3'))
     assert.ok(storyChallengeMarkup.includes('真假回声'))
 
     const storySynthesisMarkup = renderToStaticMarkup(React.createElement(adventure.AdventureExperience, { run: { ...storyRun, stage: 'synthesis', choice: 'listen' }, onDispatch: noOp, onExit: noOp }))
@@ -60,7 +72,7 @@ test('map, settings, all eight games, and synthesis render from real domain payl
 
     const rewardMarkup = renderToStaticMarkup(React.createElement(adventure.RewardScreen, {
       run: { ...storyRun, choice: 'listen' },
-      reward: { earned: true, completedNodes: 1, unlockedMemories: ['first-ring'], discovery: null },
+      reward: { earned: true, regionCompletedNodes: 1, unlockedMemories: ['first-ring'], discovery: null },
       onMap: noOp,
       onReplay: noOp,
     }))
@@ -76,6 +88,7 @@ test('map, settings, all eight games, and synthesis render from real domain payl
     assert.ok(collection.includes('整体认读'))
     assert.ok(!collection.includes('零声母'))
 
+    assert.equal(GAME_IDS.length, 12)
     GAME_IDS.forEach((game, index) => {
       const challenge = createChallenge({
         nodeIndex: index % 7,
@@ -99,6 +112,13 @@ test('map, settings, all eight games, and synthesis render from real domain payl
         assert.equal((markup.match(/class="tone-route-option" disabled=""/g) || []).length, 4)
         assert.ok(!markup.includes('声调路线第'))
         assert.ok(!markup.includes('1 到 5'))
+      }
+      if (game === 'mouth-shape-match') assert.ok(markup.includes('mouth-shape-grid'))
+      if (game === 'sound-sort') assert.ok(markup.includes('sort-homes'))
+      if (game === 'syllable-beats') assert.ok(markup.includes('beat-count-options'))
+      if (game === 'sentence-echo') {
+        assert.ok(markup.includes('sentence-tiles'))
+        assert.ok(markup.includes('播放短句片段'))
       }
     })
 

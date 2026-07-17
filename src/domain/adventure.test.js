@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { adventureReducer, completeJourney, createAdventureRun, emptyProgress, normalizeProgress, storeActiveRun } from './adventure.js'
+import { adventureReducer, completeJourney, createAdventureRun, emptyProgress, normalizeProgress, selectCompanion, storeActiveRun } from './adventure.js'
+import { isRegionUnlocked, REGIONS, regionProgress } from '../content/sceneContent.js'
 
 function resultFor(challenge, game = challenge.game) {
   return {
@@ -35,9 +36,46 @@ function finishRun(started) {
 
 test('normalization defaults malformed data, clamps settings, and is idempotent', () => {
   const normalized = normalizeProgress({ settings: { bgmVolume: 9 }, adventure: { completedNodes: 99 }, sessions: 'bad' })
+  assert.equal(normalized.version, 2)
   assert.equal(normalized.settings.bgmVolume, 1)
-  assert.equal(normalized.adventure.completedNodes, 7)
+  assert.equal(regionProgress(normalized.adventure, REGIONS[0].id).completedNodes, 7)
+  assert.equal(normalized.adventure.currentRegionId, REGIONS[1].id)
   assert.deepEqual(normalizeProgress(normalized), normalized)
+})
+
+test('version-one active runs and sessions migrate into Wind Chime Valley', () => {
+  const current = emptyProgress()
+  const run = createAdventureRun(current, { seed: 42, now: '2026-07-16T12:00:00.000Z' })
+  const legacyRun = {
+    ...run,
+    regionId: undefined,
+    companionId: undefined,
+    challenges: run.challenges.map((challenge) => {
+      const legacy = { ...challenge }
+      delete legacy.regionId
+      return legacy
+    }),
+  }
+  const legacy = {
+    ...current,
+    version: 1,
+    adventure: {
+      completedNodes: 3,
+      activeRun: legacyRun,
+      completedRunIds: [],
+      choices: {},
+      discoveries: [],
+      companion: { level: 2, memories: [], assistedItems: [] },
+      replayCounts: {},
+    },
+    sessions: [{ id: 'legacy-session', nodeId: 'echo-gate', completedAt: '2026-07-16T12:03:00.000Z' }],
+  }
+  const migrated = normalizeProgress(legacy)
+  assert.equal(migrated.adventure.activeRun.regionId, REGIONS[0].id)
+  assert.ok(migrated.adventure.activeRun.challenges.every((challenge) => challenge.regionId === REGIONS[0].id))
+  assert.equal(migrated.sessions[0].regionId, REGIONS[0].id)
+  assert.equal(regionProgress(migrated.adventure, REGIONS[0].id).completedNodes, 3)
+  assert.deepEqual(normalizeProgress(migrated), migrated)
 })
 
 test('a materialized active run survives normalization without rerolling', () => {
@@ -45,6 +83,16 @@ test('a materialized active run survives normalization without rerolling', () =>
   const run = createAdventureRun(progress, { seed: 42, now: '2026-07-16T12:00:00.000Z' })
   const stored = storeActiveRun(progress, run)
   assert.deepEqual(normalizeProgress(stored).adventure.activeRun, run)
+})
+
+test('selected companion is fixed into a materialized run and its challenges', () => {
+  const progress = emptyProgress()
+  progress.adventure.companions.unlockedIds.push(REGIONS[1].companionId)
+  const selected = selectCompanion(progress, REGIONS[1].companionId)
+  const run = createAdventureRun(selected, { seed: 43, now: '2026-07-16T12:00:00.000Z' })
+  assert.equal(run.companionId, REGIONS[1].companionId)
+  assert.ok(run.challenges.every((challenge) => challenge.companionId === REGIONS[1].companionId && challenge.assist))
+  assert.deepEqual(normalizeProgress(storeActiveRun(selected, run)).adventure.activeRun, run)
 })
 
 test('normalization rejects an unknown game in an otherwise plausible active run', () => {
@@ -72,22 +120,61 @@ test('mainline completion advances once and duplicate completion cannot reward t
   assert.equal(finished.stage, 'reward')
   const first = completeJourney(storeActiveRun(progress, finished), finished, '2026-07-16T12:05:00.000Z')
   assert.equal(first.reward.earned, true)
-  assert.equal(first.progress.adventure.completedNodes, 1)
+  assert.equal(regionProgress(first.progress.adventure, REGIONS[0].id).completedNodes, 1)
   assert.equal(first.progress.sessions.length, 4)
   const duplicate = completeJourney(first.progress, finished, '2026-07-16T12:06:00.000Z')
   assert.equal(duplicate.reward.duplicate, true)
-  assert.equal(duplicate.progress.adventure.completedNodes, 1)
+  assert.equal(regionProgress(duplicate.progress.adventure, REGIONS[0].id).completedNodes, 1)
   assert.equal(duplicate.progress.sessions.length, 4)
 })
 
 test('replay updates sessions without advancing the mainline', () => {
   const initial = emptyProgress()
-  initial.adventure.completedNodes = 1
+  initial.adventure.regions[REGIONS[0].id].completedNodes = 1
   const replay = finishRun(createAdventureRun(initial, { nodeIndex: 0, replay: true, seed: 12, now: '2026-07-16T12:00:00.000Z' }))
   const completed = completeJourney(storeActiveRun(initial, replay), replay, '2026-07-16T12:05:00.000Z')
   assert.equal(completed.reward.earned, false)
-  assert.equal(completed.progress.adventure.completedNodes, 1)
+  assert.equal(regionProgress(completed.progress.adventure, REGIONS[0].id).completedNodes, 1)
   assert.equal(completed.progress.adventure.replayCounts['echo-gate'], 1)
+})
+
+test('finishing a region unlocks exactly the next region', () => {
+  const initial = emptyProgress()
+  initial.adventure.regions[REGIONS[0].id].completedNodes = 6
+  const finished = finishRun(createAdventureRun(initial, { regionId: REGIONS[0].id, nodeIndex: 6, seed: 19, now: '2026-07-16T12:00:00.000Z' }))
+  const completed = completeJourney(storeActiveRun(initial, finished), finished, '2026-07-16T12:05:00.000Z')
+  assert.equal(completed.reward.nextRegionId, REGIONS[1].id)
+  assert.equal(completed.progress.adventure.currentRegionId, REGIONS[1].id)
+  assert.equal(isRegionUnlocked(completed.progress.adventure, REGIONS[1].id), true)
+  assert.equal(isRegionUnlocked(completed.progress.adventure, REGIONS[2].id), false)
+})
+
+test('all 35 mainline nodes complete one continuous five-region world', () => {
+  let progress = emptyProgress()
+  let finalReward = null
+  REGIONS.forEach((region, regionIndex) => {
+    assert.equal(isRegionUnlocked(progress.adventure, region.id), true, region.id)
+    region.nodes.forEach((scene, nodeIndex) => {
+      const minute = regionIndex * 7 + nodeIndex
+      const startedAt = `2026-07-${String(17 + Math.floor(minute / 24)).padStart(2, '0')}T${String(minute % 24).padStart(2, '0')}:00:00.000Z`
+      const completedAt = new Date(Date.parse(startedAt) + 5 * 60_000).toISOString()
+      const run = finishRun(createAdventureRun(progress, { regionId: region.id, nodeIndex, seed: 700 + minute, now: startedAt }))
+      const completed = completeJourney(storeActiveRun(progress, run), run, completedAt)
+      assert.equal(completed.reward.earned, true, scene.id)
+      progress = completed.progress
+      finalReward = completed.reward
+      assert.equal(regionProgress(progress.adventure, region.id).completedNodes, nodeIndex + 1, scene.id)
+    })
+    assert.ok(progress.adventure.companions.unlockedIds.includes(region.companionId), region.companionId)
+  })
+
+  assert.equal(finalReward.worldComplete, true)
+  assert.equal(progress.adventure.completedRunIds.length, 35)
+  assert.equal(progress.adventure.discoveries.length, 35)
+  assert.equal(progress.adventure.companions.unlockedIds.length, 5)
+  assert.equal(progress.adventure.companions.memories.length, 15)
+  assert.equal(progress.sessions.length, 140)
+  assert.ok(REGIONS.every((region) => regionProgress(progress.adventure, region.id).completedNodes === 7))
 })
 
 test('completion rejects a reward run that is not the persisted active run', () => {
@@ -95,5 +182,5 @@ test('completion rejects a reward run that is not the persisted active run', () 
   const finished = finishRun(createAdventureRun(progress, { seed: 91, now: '2026-07-16T12:00:00.000Z' }))
   const rejected = completeJourney(progress, finished, '2026-07-16T12:05:00.000Z')
   assert.equal(rejected.reward, null)
-  assert.equal(rejected.progress.adventure.completedNodes, 0)
+  assert.equal(regionProgress(rejected.progress.adventure, REGIONS[0].id).completedNodes, 0)
 })

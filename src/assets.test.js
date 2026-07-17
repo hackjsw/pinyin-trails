@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url'
 import { AMBIENT_TRACKS } from './audio/ambientAudio.js'
 import { NARRATION_CUES } from './content/narrationContent.js'
 import { PINYIN_ITEMS, WORD_ITEMS } from './content/pinyinContent.js'
-import { MAP_ASSET, MAP_REVEAL_MASKS, SCENES } from './content/sceneContent.js'
+import { REGIONS, SCENES, WORLD_FINAL_MASK, WORLD_MAP_ASSET, WORLD_REVEAL_MASKS } from './content/sceneContent.js'
+import { COMPANIONS } from './content/storyContent.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -18,17 +19,18 @@ test('all authored image, pronunciation, and narration references exist within b
   const imageUrls = new Set([
     ...PINYIN_ITEMS.map((item) => item.image),
     ...WORD_ITEMS.map((item) => item.image),
-    MAP_ASSET,
-    ...MAP_REVEAL_MASKS,
-    '/assets/maps/reveal-final.webp',
-    '/assets/characters/yinya-guide.webp',
-    '/assets/characters/yinya-listen.webp',
+    WORLD_MAP_ASSET,
+    ...WORLD_REVEAL_MASKS,
+    WORLD_FINAL_MASK,
+    ...REGIONS.flatMap((region) => [region.mapAsset, ...region.revealMasks, region.finalMask]),
+    ...COMPANIONS.flatMap((companion) => [companion.guideImage, companion.listenImage]),
   ])
   imageUrls.forEach((url) => {
     const target = assetPath(url)
     assert.ok(existsSync(target), `missing image: ${url}`)
     assert.ok(statSync(target).size > 4_000, `image is unexpectedly small: ${url}`)
-    assert.ok(statSync(target).size <= 400_000, `image exceeds runtime budget: ${url}`)
+    const budget = url.includes('/words/') ? 180_000 : 400_000
+    assert.ok(statSync(target).size <= budget, `image exceeds runtime budget: ${url}`)
   })
   PINYIN_ITEMS.forEach((item) => {
     const target = assetPath(item.audio)
@@ -36,17 +38,26 @@ test('all authored image, pronunciation, and narration references exist within b
     assert.ok(statSync(target).size >= 7_000 && statSync(target).size <= 30_000, `pronunciation size is suspicious: ${item.audio}`)
   })
   assert.equal(new Set(NARRATION_CUES.map((cue) => cue.id)).size, NARRATION_CUES.length)
-  assert.ok(NARRATION_CUES.length >= 160)
+  assert.ok(NARRATION_CUES.length >= 800)
   NARRATION_CUES.forEach((cue) => {
     const target = assetPath(cue.audio)
     assert.ok(existsSync(target), `missing narration: ${cue.audio}`)
-    assert.ok(statSync(target).size >= 4_000 && statSync(target).size <= 120_000, `narration size is suspicious: ${cue.audio}`)
+    assert.ok(statSync(target).size >= 4_000 && statSync(target).size <= 150_000, `narration size is suspicious: ${cue.audio}`)
   })
 })
 
 test('map, story, and music catalogs are complete and locally credited', () => {
-  assert.equal(SCENES.length, 7)
-  assert.equal(MAP_REVEAL_MASKS.length, 7)
+  assert.equal(REGIONS.length, 5)
+  assert.equal(SCENES.length, 35)
+  assert.equal(new Set(REGIONS.map((region) => region.mapAsset)).size, 5)
+  assert.equal(WORLD_REVEAL_MASKS.length, 5)
+  REGIONS.forEach((region) => {
+    assert.equal(region.revealMasks.length, 7)
+    assert.equal(new Set(region.revealMasks).size, 7)
+  })
+  assert.equal(COMPANIONS.length, 5)
+  assert.equal(AMBIENT_TRACKS.length, 5)
+  assert.deepEqual(REGIONS.map((region) => region.bgmTrackId), AMBIENT_TRACKS.map((track) => track.id))
   AMBIENT_TRACKS.forEach((track) => {
     const target = assetPath(track.src)
     assert.ok(existsSync(target), `missing BGM: ${track.src}`)

@@ -4,6 +4,8 @@ export const AMBIENT_TRACKS = Object.freeze([
   { id: 'valley-breeze', title: '风过空谷', instrument: '拨弦', src: '/assets/audio/valley-breeze.mp3' },
   { id: 'reed-water', title: '芦岸清流', instrument: '笛音', src: '/assets/audio/reed-water.mp3' },
   { id: 'summit-bells', title: '主铃晨光', instrument: '钟与琵琶', src: '/assets/audio/summit-bells.mp3' },
+  { id: 'workshop-clockwork', title: '月轮工坊', instrument: '木鱼与拨弦', src: '/assets/audio/workshop-clockwork.mp3' },
+  { id: 'moonlit-terrace', title: '星语月台', instrument: '笛与轻铃', src: '/assets/audio/moonlit-terrace.mp3' },
 ])
 
 let player = null

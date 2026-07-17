@@ -1,5 +1,6 @@
-import { SCENES } from './sceneContent.js'
-import { COMPANION_MEMORIES, REPLAY_EVENTS, STORY_NODES } from './storyContent.js'
+import { SENTENCE_ITEMS } from './pinyinContent.js'
+import { REGIONS, SCENES } from './sceneContent.js'
+import { COMPANION_MEMORIES, COMPANIONS, REPLAY_EVENTS, STORY_NODES } from './storyContent.js'
 
 function cue(id, text) {
   return Object.freeze({ id, text, audio: `/assets/narration/${id}.mp3` })
@@ -16,6 +17,10 @@ const SHARED_CUES = [
   cue('game-picture-search', '看拼音，再在画面里点对应的图。'),
   cue('game-spelling-repair', '看一看错误的拼音。找到正确写法，点一下修好它。'),
   cue('game-word-team', '看图。按照读音顺序，依次点击拼音，把词语排好。'),
+  cue('game-mouth-shape-match', '先听声音，再看三个口型。选择和韵母一样的嘴巴形状。'),
+  cue('game-sound-sort', '听当前声音，再选择它应该回到哪一间小屋。全部分完就成功。'),
+  cue('game-syllable-beats', '先听完整词语，数一数有几拍。再把每个音节按顺序放回竹鼓。'),
+  cue('game-sentence-echo', '先点每块旁边的小喇叭试听，再用箭头按短句顺序选择。'),
   cue('game-synthesis', '最后再试一次。先听提示，看图，再点正确答案。'),
   cue('feedback-listen', '先听蓝色小喇叭，再看画面，点一下你选的答案。'),
   cue('feedback-correct', '答对了！点绿色按钮，继续前进。'),
@@ -23,7 +28,9 @@ const SHARED_CUES = [
   cue('reward-replay', '练习完成了。点地图按钮回到山谷，或者再走一程。'),
 ]
 
-const MAP_CUES = SCENES.map((scene, index) => cue(`map-${scene.id}`, `第 ${index + 1} 站，${scene.title}。${scene.subtitle}。点三角形，开始旅程。`))
+const WORLD_CUES = REGIONS.map((region) => cue(`world-${region.id}`, `${region.title}。${region.subtitle}。点绿色按钮进入区域地图。`))
+const MAP_CUES = SCENES.map((scene) => cue(`map-${scene.id}`, `${REGIONS.find((region) => region.id === scene.regionId).title}第 ${scene.order + 1} 站，${scene.title}。${scene.subtitle}。点三角形，开始旅程。`))
+const SENTENCE_CUES = [...new Map(SENTENCE_ITEMS.flatMap((sentence) => sentence.chunks).map((chunk) => [chunk.wordId, cue(`sentence-chunk-${chunk.wordId}`, chunk.text)])).values()]
 
 const STORY_CUES = STORY_NODES.flatMap((story) => {
   const scene = SCENES.find((entry) => entry.id === story.sceneId)
@@ -42,6 +49,7 @@ const STORY_CUES = STORY_NODES.flatMap((story) => {
 
 const REPLAY_CUES = REPLAY_EVENTS.map((event) => cue(`replay-${event.id}`, `${event.title}。${event.text}`))
 const MEMORY_CUES = COMPANION_MEMORIES.map((memory) => cue(`memory-${memory.id}`, `${memory.title}。${memory.text}`))
+const COMPANION_CUES = COMPANIONS.map((companion) => cue(`companion-${companion.id}`, `${companion.name}，${companion.title}。${companion.effect}`))
 
-export const NARRATION_CUES = Object.freeze([...SHARED_CUES, ...MAP_CUES, ...STORY_CUES, ...REPLAY_CUES, ...MEMORY_CUES])
+export const NARRATION_CUES = Object.freeze([...SHARED_CUES, ...WORLD_CUES, ...MAP_CUES, ...STORY_CUES, ...SENTENCE_CUES, ...REPLAY_CUES, ...MEMORY_CUES, ...COMPANION_CUES])
 export const NARRATION_BY_ID = Object.freeze(Object.fromEntries(NARRATION_CUES.map((entry) => [entry.id, entry])))
