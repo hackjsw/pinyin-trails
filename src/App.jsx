@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { AdventureExperience, AdventureMap, CollectionScreen, RecordsScreen, RewardScreen, SettingsDialog, WorldAtlas } from './Adventure.jsx'
+import { PlaygroundScreen } from './Playground.jsx'
 import { AMBIENT_TRACKS, configureAmbient, nextAmbientTrack, setAmbientTrack, stopAmbient, unlockAmbient } from './audio/ambientAudio.js'
 import { configurePronunciation, stopPronunciation } from './audio/pronunciationAudio.js'
+import { configureSfx } from './audio/soundEffects.js'
 import { REGION_BY_ID, REGIONS } from './content/sceneContent.js'
 import { adventureReducer, completeJourney, createAdventureRun, normalizeProgress, selectCompanion, setCurrentRegion, STORAGE_KEY, storeActiveRun } from './domain/adventure.js'
 
@@ -31,6 +33,7 @@ export default function App() {
   useEffect(() => {
     configureAmbient({ enabled: progress.settings.bgmEnabled, volume: progress.settings.bgmVolume })
     configurePronunciation({ enabled: progress.settings.pronunciationEnabled, volume: progress.settings.pronunciationVolume })
+    configureSfx({ enabled: progress.settings.pronunciationEnabled, volume: progress.settings.pronunciationVolume * 0.8 })
   }, [progress.settings])
 
   useEffect(() => {
@@ -101,6 +104,26 @@ export default function App() {
     setView('journey')
   }
 
+  function nextFromReward() {
+    const reward = rewardState?.reward
+    if (!reward) return
+    if (reward.nextRegionId) {
+      setRewardState(null)
+      setView('region')
+      return
+    }
+    if (reward.nextNodeIndex !== null && reward.nextNodeIndex !== undefined) {
+      const run = createAdventureRun(progress, { regionId: reward.regionId, nodeIndex: reward.nextNodeIndex, replay: false })
+      if (!run) return
+      setProgress(storeActiveRun(progress, run))
+      setRewardState(null)
+      setView('journey')
+      return
+    }
+    setRewardState(null)
+    setView('region')
+  }
+
   const sharedPages = {
     onBack: () => setView('world'),
   }
@@ -108,10 +131,11 @@ export default function App() {
   const currentRegion = REGION_BY_ID[progress.adventure.currentRegionId] || REGIONS[0]
 
   return <div className={`app-shell ${progress.settings.reducedMotion ? 'reduce-motion' : ''}`} onPointerDownCapture={unlockAudio} onKeyDownCapture={unlockAudio}>
-    {view === 'world' && <WorldAtlas progress={progress} onRegion={enterRegion} onCollection={() => setView('collection')} onRecords={() => setView('records')} onSettings={() => setSettingsOpen(true)} />}
-    {view === 'region' && <AdventureMap progress={progress} region={currentRegion} onStart={startNode} onResume={() => setView('journey')} onWorld={() => setView('world')} onCollection={() => setView('collection')} onRecords={() => setView('records')} onSettings={() => setSettingsOpen(true)} />}
+    {view === 'world' && <WorldAtlas progress={progress} onRegion={enterRegion} onPlayground={() => setView('playground')} onCollection={() => setView('collection')} onRecords={() => setView('records')} onSettings={() => setSettingsOpen(true)} />}
+    {view === 'region' && <AdventureMap progress={progress} region={currentRegion} onStart={startNode} onResume={() => setView('journey')} onWorld={() => setView('world')} onPlayground={() => setView('playground')} onCollection={() => setView('collection')} onRecords={() => setView('records')} onSettings={() => setSettingsOpen(true)} />}
     {view === 'journey' && progress.adventure.activeRun && <AdventureExperience run={progress.adventure.activeRun} onDispatch={dispatchAdventure} onExit={() => setView('region')} />}
-    {view === 'reward' && rewardState && <RewardScreen {...rewardState} onMap={() => { const toWorld = Boolean(rewardState.reward?.nextRegionId); setRewardState(null); setView(toWorld ? 'world' : 'region') }} onReplay={replayReward} />}
+    {view === 'reward' && rewardState && <RewardScreen {...rewardState} onNextNode={nextFromReward} onMap={() => { const toWorld = Boolean(rewardState.reward?.nextRegionId); setRewardState(null); setView(toWorld ? 'world' : 'region') }} onReplay={replayReward} />}
+    {view === 'playground' && <PlaygroundScreen {...sharedPages} />}
     {view === 'collection' && <CollectionScreen progress={progress} onSelectCompanion={(companionId) => setProgress((current) => selectCompanion(current, companionId))} {...sharedPages} />}
     {view === 'records' && <RecordsScreen progress={progress} {...sharedPages} />}
     {settingsOpen && <SettingsDialog progress={progress} onSettings={updateSettings} onDifficulty={updateDifficulty} onNextTrack={nextAmbientTrack} onClose={() => setSettingsOpen(false)} />}

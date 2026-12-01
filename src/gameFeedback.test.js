@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { formatSyllableBuildSuccess, formatTargetInWord, formatToneTraceDetail } from './gameFeedback.js'
+import { formatStarsLabel, formatSyllableBuildSuccess, formatTargetInWord, formatToneTraceDetail } from './gameFeedback.js'
 
 test('syllable-build feedback names each assembled part', () => {
   assert.equal(
@@ -16,7 +16,13 @@ test('single-syllable prompts identify the target character inside its word cont
 
 test('tone tracing names the action required in each phase', () => {
   const item = { hanzi: '八' }
-  assert.equal(formatToneTraceDetail('route', item), '第 1 步：听词语，选择和「八」声音高低一样的路线。')
-  assert.equal(formatToneTraceDetail('flight', item), '路线选对了，纸鸢正在飞。')
-  assert.equal(formatToneTraceDetail('mark', item), '第 2 步：选择「八」的带调音节。')
+  assert.equal(formatToneTraceDetail('route', item), '第 1 步：听词语，拖动或点选「八」的声调风道。')
+  assert.equal(formatToneTraceDetail('flight', item), '风道找对了，纸鸢正穿过风铃门。')
+  assert.equal(formatToneTraceDetail('mark', item), '第 2 步：选出「八」的带调音节徽章。')
+})
+
+test('star label formats 1 to 3 stars safely', () => {
+  assert.equal(formatStarsLabel(3), '★★★')
+  assert.equal(formatStarsLabel(2), '★★☆')
+  assert.equal(formatStarsLabel(0), '★☆☆')
 })

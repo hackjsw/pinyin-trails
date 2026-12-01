@@ -86,17 +86,31 @@ export function markPinyin(value) {
 
 export function numberedFromMarked(value) {
   let tone = 0
-  const base = String(value ?? '').toLowerCase().split('').map((character) => {
+  const base = String(value ?? '').normalize('NFC').toLowerCase().split('').map((character) => {
     const mapped = MARK_TO_BASE[character]
     if (!mapped) return character
     tone = mapped.tone
     return mapped.base
-  }).join('')
+  }).join('').normalize('NFD').replace(/[\u0300\u0301\u0304\u030c]/g, (comb) => {
+    if (comb === '\u0304') tone = 1
+    else if (comb === '\u0301') tone = 2
+    else if (comb === '\u030c') tone = 3
+    else if (comb === '\u0300') tone = 4
+    return ''
+  }).normalize('NFC')
   return `${base}${tone || 5}`
 }
 
 export function stripTone(value) {
-  return String(value ?? '').split('').map((character) => MARK_TO_BASE[character]?.base || character).join('').replace(/[0-5]/g, '')
+  return String(value ?? '')
+    .normalize('NFC')
+    .split('')
+    .map((character) => MARK_TO_BASE[character]?.base || character)
+    .join('')
+    .normalize('NFD')
+    .replace(/[\u0300\u0301\u0304\u030c]/g, '')
+    .normalize('NFC')
+    .replace(/[0-5]/g, '')
 }
 
 export function segmentSyllable(value) {
@@ -161,4 +175,85 @@ export function isWholeSyllable(value) {
 
 export function canAssemblePinyinParts(item) {
   return Boolean(item?.initial) && item?.whole !== true
+}
+
+const REVERSE_Y_FINALS = Object.freeze(Object.fromEntries(Object.entries(Y_FINALS).map(([written, final]) => [final, written])))
+const REVERSE_W_FINALS = Object.freeze(Object.fromEntries(Object.entries(W_FINALS).map(([written, final]) => [final, written])))
+
+export const DIAL_INITIAL_GROUPS = Object.freeze([
+  Object.freeze({ id: 'open', label: '独韵', items: Object.freeze([{ id: '', label: '独韵成音' }]) }),
+  Object.freeze({ id: 'labial', label: '双唇音', items: Object.freeze(['b', 'p', 'm', 'f'].map((id) => ({ id, label: id }))) }),
+  Object.freeze({ id: 'alveolar', label: '舌尖音', items: Object.freeze(['d', 't', 'n', 'l'].map((id) => ({ id, label: id }))) }),
+  Object.freeze({ id: 'velar', label: '舌根音', items: Object.freeze(['g', 'k', 'h'].map((id) => ({ id, label: id }))) }),
+  Object.freeze({ id: 'palatal', label: '舌面音', items: Object.freeze(['j', 'q', 'x'].map((id) => ({ id, label: id }))) }),
+  Object.freeze({ id: 'retroflex', label: '翘舌音', items: Object.freeze(['zh', 'ch', 'sh', 'r'].map((id) => ({ id, label: id }))) }),
+  Object.freeze({ id: 'dental', label: '平舌音', items: Object.freeze(['z', 'c', 's'].map((id) => ({ id, label: id }))) }),
+])
+
+export const DIAL_FINAL_GROUPS = Object.freeze([
+  Object.freeze({ id: 'single', label: '单韵母', items: Object.freeze(['a', 'o', 'e', 'i', 'u', 'ü']) }),
+  Object.freeze({ id: 'compound', label: '复韵母', items: Object.freeze(['ai', 'ei', 'ui', 'ao', 'ou', 'iu', 'ie', 'üe', 'er', 'ia', 'iao', 'uo', 'ua', 'uai']) }),
+  Object.freeze({ id: 'front-nasal', label: '前鼻韵母', items: Object.freeze(['an', 'en', 'in', 'un', 'ün', 'ian', 'uan', 'üan']) }),
+  Object.freeze({ id: 'back-nasal', label: '后鼻韵母', items: Object.freeze(['ang', 'eng', 'ing', 'ong', 'iang', 'uang', 'iong']) }),
+])
+
+/**
+ * Assemble an initial, final, and tone from the interactive pinyin dial into a written syllable with orthography hints.
+ */
+export function assembleDialSyllable(initial = '', final = 'a', tone = 1) {
+  const cleanInitial = String(initial ?? '').trim().toLowerCase()
+  const cleanFinal = normalizeNumbered(final)
+  const cleanTone = Number.isInteger(Number(tone)) ? Math.max(0, Math.min(5, Number(tone))) : 1
+
+  let base = `${cleanInitial}${cleanFinal}`
+  let hiddenUmlaut = false
+  let leadingGuide = null
+
+  if (!cleanInitial) {
+    if (REVERSE_Y_FINALS[cleanFinal]) {
+      base = REVERSE_Y_FINALS[cleanFinal]
+      leadingGuide = 'y'
+      hiddenUmlaut = cleanFinal.startsWith('ü')
+    } else if (REVERSE_W_FINALS[cleanFinal]) {
+      base = REVERSE_W_FINALS[cleanFinal]
+      leadingGuide = 'w'
+    }
+  } else if (['j', 'q', 'x'].includes(cleanInitial) && cleanFinal.startsWith('ü')) {
+    base = `${cleanInitial}u${cleanFinal.slice(1)}`
+    hiddenUmlaut = true
+  }
+
+  const numbered = `${base}${cleanTone}`
+  const legal = isLegalSyllable(numbered)
+  const marked = legal ? markPinyin(numbered) : ''
+  const whole = legal ? isWholeSyllable(numbered) : false
+
+  let ruleNote = ''
+  if (legal) {
+    if (hiddenUmlaut && leadingGuide === 'y') ruleNote = 'ü 自己开头时请 y 引路，并藏起两点。'
+    else if (hiddenUmlaut) ruleNote = `${cleanInitial} 遇到 ${cleanFinal} 时，ü 上的两点悄悄藏起来。`
+    else if (leadingGuide === 'y') ruleNote = `${cleanFinal} 独韵成音时，请 y 站在前面引路。`
+    else if (leadingGuide === 'w') ruleNote = `${cleanFinal} 独韵成音时，请 w 站在前面引路。`
+    else if (cleanFinal === 'iu' || cleanFinal === 'ui') ruleNote = 'i 和 u 并列在一起，声调标在后一个字母上。'
+    else if (whole) ruleNote = '这是整体认读音节，可以直接整块读出来。'
+  }
+
+  return Object.freeze({
+    legal,
+    initial: cleanInitial,
+    final: cleanFinal,
+    tone: cleanTone,
+    base,
+    numbered,
+    marked,
+    hiddenUmlaut,
+    leadingGuide,
+    whole,
+    ruleNote,
+  })
+}
+
+export function legalFinalsForInitial(initial = '') {
+  const allFinals = DIAL_FINAL_GROUPS.flatMap((group) => group.items)
+  return allFinals.filter((final) => assembleDialSyllable(initial, final, 1).legal)
 }

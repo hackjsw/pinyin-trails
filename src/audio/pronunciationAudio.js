@@ -1,5 +1,6 @@
 import { NARRATION_BY_ID } from '../content/narrationContent.js'
 import { PINYIN_BY_ID } from '../content/pinyinContent.js'
+import { SYLLABLE_CHAR_BY_NUMBERED } from '../content/syllableChars.js'
 import { normalizeAudioVolume } from './ambientAudio.js'
 
 let enabled = true
@@ -69,4 +70,16 @@ export function speakNarration(cueOrText, fallbackText) {
 export function speakPinyinItem(itemOrId) {
   const item = typeof itemOrId === 'string' ? PINYIN_BY_ID[itemOrId] : itemOrId
   return item ? playAudio(item.audio, item.word, 0.78) : false
+}
+
+export function speakDialedSyllable(assembled) {
+  if (!assembled?.legal) return false
+  const item = PINYIN_BY_ID[assembled.numbered]
+  if (item) return speakPinyinItem(item)
+  const char = SYLLABLE_CHAR_BY_NUMBERED[assembled.numbered]
+    || (assembled.tone === 0 ? SYLLABLE_CHAR_BY_NUMBERED[`${assembled.base}5`] || SYLLABLE_CHAR_BY_NUMBERED[`${assembled.base}1`] : '')
+  if (!enabled || !char) return false
+  stopPronunciation()
+  const requestRevision = ++revision
+  return speakText(char, requestRevision, 0.78)
 }

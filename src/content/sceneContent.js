@@ -81,11 +81,19 @@ const REVEAL_POINTS = Object.freeze([
 ])
 
 const REGION_GAME_POOLS = Object.freeze({
-  'wind-chime-valley': Object.freeze(['initial-search', 'listen-stones', 'mouth-shape-match', 'sound-sort', 'picture-search', 'syllable-build', 'final-match']),
-  'flow-rhyme-marsh': Object.freeze(['final-match', 'mouth-shape-match', 'listen-stones', 'sound-sort', 'syllable-beats', 'picture-search', 'syllable-build']),
-  'four-tone-city': Object.freeze(['tone-trace', 'listen-stones', 'sound-sort', 'syllable-build', 'spelling-repair', 'syllable-beats', 'picture-search']),
-  'pinyin-workshop': Object.freeze(['syllable-build', 'spelling-repair', 'sound-sort', 'final-match', 'listen-stones', 'word-team', 'syllable-beats']),
-  'star-language-terrace': Object.freeze(['word-team', 'sentence-echo', 'syllable-beats', 'picture-search', 'listen-stones', 'spelling-repair', 'tone-trace']),
+  'wind-chime-valley': Object.freeze(['lotus-crossing', 'mist-seeker', 'type-forge', 'sky-kite', 'bamboo-beat', 'script-restorer']),
+  'flow-rhyme-marsh': Object.freeze(['mist-seeker', 'lotus-crossing', 'type-forge', 'bamboo-beat', 'sky-kite', 'script-restorer']),
+  'four-tone-city': Object.freeze(['sky-kite', 'script-restorer', 'lotus-crossing', 'type-forge', 'bamboo-beat', 'mist-seeker']),
+  'pinyin-workshop': Object.freeze(['type-forge', 'script-restorer', 'bamboo-beat', 'lotus-crossing', 'sky-kite', 'mist-seeker']),
+  'star-language-terrace': Object.freeze(['bamboo-beat', 'mist-seeker', 'type-forge', 'script-restorer', 'sky-kite', 'lotus-crossing']),
+})
+
+const BOSS_INSTRUMENTS = Object.freeze({
+  'wind-chime-valley': Object.freeze({ name: '七音主铃', title: '唤醒风铃谷主铃', sealLabel: '静风封印' }),
+  'flow-rhyme-marsh': Object.freeze({ name: '心湖韵盘', title: '让心湖韵盘重新转动', sealLabel: '乱流封印' }),
+  'four-tone-city': Object.freeze({ name: '云檐钟楼', title: '敲响四声城主钟', sealLabel: '哑钟封印' }),
+  'pinyin-workshop': Object.freeze({ name: '万象合音机', title: '启动工坊合音总机', sealLabel: '错齿封印' }),
+  'star-language-terrace': Object.freeze({ name: '听月浑天仪', title: '让月亮听见完整回响', sealLabel: '沉星封印' }),
 })
 
 function node(id, title, subtitle, order, discovery) {
@@ -164,6 +172,7 @@ function region({ id, title, subtitle, order, worldPoint, companionId, bgmTrackI
     revealMasks: revealMasks(id),
     finalMask: `/assets/maps/${id}/reveal-final.webp`,
     gamePool: REGION_GAME_POOLS[id],
+    bossInstrument: BOSS_INSTRUMENTS[id],
     nodes: Object.freeze(nodes.map((entry) => Object.freeze({ ...entry, regionId: id }))),
   })
 }

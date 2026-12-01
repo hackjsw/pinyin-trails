@@ -3,3 +3,12 @@ dist/
 *.log
 .DS_Store
 .vite/
+.wrangler/
+.trellis/
+.agents/
+.codex/
+.codegraph/
+AGENTS.md
+START_PROMPT.md
+__pycache__/
+*.pyc

@@ -1,11 +1,11 @@
 import { REGIONS } from './sceneContent.js'
 
 export const COMPANIONS = Object.freeze([
-  Object.freeze({ id: 'yinya', regionId: 'wind-chime-valley', name: '音芽', title: '小音灵', guideImage: '/assets/characters/yinya-guide.webp', listenImage: '/assets/characters/yinya-listen.webp', abilityId: 'ordered-cue', effect: '答错后，用听、看、点的顺序再提示一次。' }),
-  Object.freeze({ id: 'lianlian', regionId: 'flow-rhyme-marsh', name: '涟涟', title: '水纹灵', guideImage: '/assets/characters/lianlian-guide.webp', listenImage: '/assets/characters/lianlian-listen.webp', abilityId: 'final-shape', effect: '答错后，用水纹口型提示韵母的变化。' }),
-  Object.freeze({ id: 'lingdou', regionId: 'four-tone-city', name: '铃豆', title: '钟光灵', guideImage: '/assets/characters/lingdou-guide.webp', listenImage: '/assets/characters/lingdou-listen.webp', abilityId: 'tone-contour', effect: '答错后，用钟光手势画出声调高低。' }),
-  Object.freeze({ id: 'qiaoqiao', regionId: 'pinyin-workshop', name: '巧巧', title: '机关灵', guideImage: '/assets/characters/qiaoqiao-guide.webp', listenImage: '/assets/characters/qiaoqiao-listen.webp', abilityId: 'remove-part', effect: '拼合答错后，帮忙取下一枚不合适的零件。' }),
-  Object.freeze({ id: 'xingdian', regionId: 'star-language-terrace', name: '星点', title: '星光灵', guideImage: '/assets/characters/xingdian-guide.webp', listenImage: '/assets/characters/xingdian-listen.webp', abilityId: 'chunk-replay', effect: '答错后，把词语或短句放慢并分段重播。' }),
+  Object.freeze({ id: 'yinya', regionId: 'wind-chime-valley', name: '音芽', title: '小音灵', guideImage: '/assets/characters/yinya-guide.webp', listenImage: '/assets/characters/yinya-listen.webp', abilityId: 'ordered-cue', skillName: '清风涤雾', skillDesc: '拨散干扰项并高亮正确方向，还送出一次连击护盾。', effect: '答错后，用听、看、点的顺序再提示一次。' }),
+  Object.freeze({ id: 'lianlian', regionId: 'flow-rhyme-marsh', name: '涟涟', title: '水纹灵', guideImage: '/assets/characters/lianlian-guide.webp', listenImage: '/assets/characters/lianlian-listen.webp', abilityId: 'final-shape', skillName: '水纹显影', skillDesc: '震开混淆水纹并标出韵母口型线索，保护当前连击。', effect: '答错后，用水纹口型提示韵母的变化。' }),
+  Object.freeze({ id: 'lingdou', regionId: 'four-tone-city', name: '铃豆', title: '钟光灵', guideImage: '/assets/characters/lingdou-guide.webp', listenImage: '/assets/characters/lingdou-listen.webp', abilityId: 'tone-contour', skillName: '金铃引风', skillDesc: '点亮正确声调风道或标调位置，送出一次连击护盾。', effect: '答错后，用钟光手势画出声调高低。' }),
+  Object.freeze({ id: 'qiaoqiao', regionId: 'pinyin-workshop', name: '巧巧', title: '机关灵', guideImage: '/assets/characters/qiaoqiao-guide.webp', listenImage: '/assets/characters/qiaoqiao-listen.webp', abilityId: 'remove-part', skillName: '巧械锁槽', skillDesc: '自动校准一处机关零件或移除错误项，保护连击不断。', effect: '拼合答错后，帮忙取下一枚不合适的零件。' }),
+  Object.freeze({ id: 'xingdian', regionId: 'star-language-terrace', name: '星点', title: '星光灵', guideImage: '/assets/characters/xingdian-guide.webp', listenImage: '/assets/characters/xingdian-listen.webp', abilityId: 'chunk-replay', skillName: '星芒护拍', skillDesc: '标出准确节拍并减半干扰词块，替你守住当前连击。', effect: '答错后，把词语或短句放慢并分段重播。' }),
 ])
 
 export const COMPANION_BY_ID = Object.freeze(Object.fromEntries(COMPANIONS.map((entry) => [entry.id, entry])))

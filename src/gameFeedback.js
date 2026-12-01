@@ -7,7 +7,12 @@ export function formatTargetInWord(item) {
 }
 
 export function formatToneTraceDetail(phase, item) {
-  if (phase === 'flight') return '路线选对了，纸鸢正在飞。'
-  if (phase === 'mark') return `第 2 步：选择「${item.hanzi}」的带调音节。`
-  return `第 1 步：听词语，选择和「${item.hanzi}」声音高低一样的路线。`
+  if (phase === 'flight') return '风道找对了，纸鸢正穿过风铃门。'
+  if (phase === 'mark') return `第 2 步：选出「${item.hanzi}」的带调音节徽章。`
+  return `第 1 步：听词语，拖动或点选「${item.hanzi}」的声调风道。`
+}
+
+export function formatStarsLabel(stars) {
+  const safe = Math.max(1, Math.min(3, Math.floor(Number(stars) || 1)))
+  return `${'★'.repeat(safe)}${'☆'.repeat(3 - safe)}`
 }

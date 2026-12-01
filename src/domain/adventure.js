@@ -1,16 +1,15 @@
-import { MOUTH_SHAPE_BY_ID, PINYIN_BY_ID, SENTENCE_BY_ID, SORT_CASE_BY_ID, SPELLING_CASES, WORD_BY_ID } from '../content/pinyinContent.js'
+import { PINYIN_BY_ID } from '../content/pinyinContent.js'
 import { COMPANION_MEMORIES, REPLAY_EVENTS, STORY_BY_SCENE } from '../content/storyContent.js'
 import { completedRegionCount, isRegionUnlocked, REGIONS, REGION_BY_ID, regionProgress, SCENE_BY_ID } from '../content/sceneContent.js'
-import { createJourneyChallenges, createSynthesisChallenge, GAME_IDS, hashString, normalizeGameResult } from './training.js'
+import { computeRunStars, createBossChallenge, createJourneyChallenges, GAME_IDS, hashString, normalizeGameResult } from './training.js'
 import { normalizeMasteryRecord, updateMastery } from './mastery.js'
 
-export const PROGRESS_VERSION = 2
+export const PROGRESS_VERSION = 3
 export const STORAGE_KEY = 'pinyin-trails-progress-v1'
 
 const DIFFICULTIES = new Set(['start', 'bridge', 'solidify'])
-const RUN_STAGES = new Set(['story', 'choice', 'challenge', 'interlude', 'synthesis', 'reward'])
+const RUN_STAGES = new Set(['challenge', 'boss', 'reward'])
 const GAME_ID_SET = new Set(GAME_IDS)
-const SPELLING_CASE_IDS = new Set(SPELLING_CASES.map((entry) => entry.id))
 const COMPANION_IDS = new Set(REGIONS.map((entry) => entry.companionId))
 
 function clamp(value, min, max, fallback = min) {
@@ -40,6 +39,7 @@ export function emptyProgress() {
     adventure: {
       currentRegionId: REGIONS[0].id,
       regions: emptyRegions(),
+      nodeStars: {},
       activeRun: null,
       completedRunIds: [],
       choices: {},
@@ -65,13 +65,15 @@ function normalizeSettings(value = {}) {
 function validChallenge(challenge) {
   if (!challenge || typeof challenge.id !== 'string' || !GAME_ID_SET.has(challenge.game) || !Number.isInteger(challenge.nodeIndex)) return false
   if (!PINYIN_BY_ID[challenge.targetId] || !Array.isArray(challenge.optionIds)) return false
-  if (challenge.game === 'spelling-repair' && !SPELLING_CASE_IDS.has(challenge.spellingCaseId)) return false
-  if (challenge.game === 'word-team' && !WORD_BY_ID[challenge.wordId]) return false
-  if (challenge.game === 'syllable-beats' && !WORD_BY_ID[challenge.wordId]) return false
-  if (challenge.game === 'sentence-echo' && !SENTENCE_BY_ID[challenge.sentenceId]) return false
-  if (challenge.game === 'mouth-shape-match' && !MOUTH_SHAPE_BY_ID[challenge.mouthShapeId]) return false
-  if (challenge.game === 'sound-sort' && !SORT_CASE_BY_ID[challenge.sortCaseId]) return false
+  if (!Array.isArray(challenge.waves) || challenge.waves.length === 0) return false
   return true
+}
+
+function validBoss(boss) {
+  if (!boss || typeof boss !== 'object') return false
+  if (typeof boss.id !== 'string' || boss.game !== 'boss') return false
+  if (!Array.isArray(boss.phases) || boss.phases.length !== 3) return false
+  return boss.phases.every((phase) => phase && typeof phase.id === 'string' && phase.wave && PINYIN_BY_ID[phase.wave.targetId])
 }
 
 function normalizeActiveRun(value) {
@@ -79,22 +81,34 @@ function normalizeActiveRun(value) {
   const scene = SCENE_BY_ID[value.sceneId]
   const region = scene ? REGION_BY_ID[scene.regionId] : null
   if (typeof value.id !== 'string' || !scene || !region || value.nodeIndex !== scene.order || !RUN_STAGES.has(value.stage)) return null
-  if (!STORY_BY_SCENE[scene.id] || !value.story || value.story.sceneId !== scene.id || !Number.isInteger(value.story.lineCount) || value.story.lineCount < 1 || !Array.isArray(value.story.choiceOptionIds)) return null
   if (!Array.isArray(value.challenges) || value.challenges.length !== 3 || !value.challenges.every((challenge) => validChallenge(challenge) && challenge.nodeIndex === value.nodeIndex)) return null
-  if (!value.synthesis || typeof value.synthesis.id !== 'string' || !Array.isArray(value.synthesis.phases) || value.synthesis.phases.length !== 3) return null
-  if (value.synthesis.phases.some((phase) => !GAME_ID_SET.has(phase.game) || !PINYIN_BY_ID[phase.targetId])) return null
+  if (value.nodeIndex === 6 && !validBoss(value.boss)) return null
+  if (value.nodeIndex !== 6 && value.boss != null) return null
+  if (value.stage === 'boss' && !value.boss) return null
 
   const regionId = value.regionId || region.id
   if (regionId !== region.id) return null
+  const companionId = COMPANION_IDS.has(value.companionId) ? value.companionId : REGIONS[0].companionId
+  const maxSkillCharges = Math.max(1, Math.floor(clamp(value.maxSkillCharges, 1, 3, 2)))
   return {
     ...value,
     regionId,
-    companionId: COMPANION_IDS.has(value.companionId) ? value.companionId : REGIONS[0].companionId,
+    companionId,
     challengeIndex: Math.floor(clamp(value.challengeIndex, 0, 2, 0)),
-    lineIndex: Math.floor(clamp(value.lineIndex, 0, Math.max(0, value.story.lineCount - 1), 0)),
-    challenges: value.challenges.map((challenge) => ({ ...challenge, regionId, companionId: COMPANION_IDS.has(challenge.companionId) ? challenge.companionId : COMPANION_IDS.has(value.companionId) ? value.companionId : REGIONS[0].companionId })),
+    combo: Math.max(0, Math.floor(Number(value.combo) || 0)),
+    maxCombo: Math.max(0, Math.floor(Number(value.maxCombo) || 0)),
+    skillCharges: Math.floor(clamp(value.skillCharges, 0, maxSkillCharges, 1)),
+    maxSkillCharges,
+    skillUsedCount: Math.max(0, Math.floor(Number(value.skillUsedCount) || 0)),
+    challenges: value.challenges.map((challenge) => ({
+      ...challenge,
+      regionId,
+      companionId: COMPANION_IDS.has(challenge.companionId) ? challenge.companionId : companionId,
+    })),
+    boss: value.nodeIndex === 6 ? value.boss : null,
     results: Array.isArray(value.results) ? value.results.slice(0, 4) : [],
     assistedItemIds: uniqueKnown(value.assistedItemIds, new Set(Object.keys(PINYIN_BY_ID))),
+    replayEventId: typeof value.replayEventId === 'string' ? value.replayEventId : null,
   }
 }
 
@@ -107,6 +121,27 @@ function normalizeRegions(adventure) {
       : entry.order === 0 ? legacyCompleted : 0
     return [entry.id, { completedNodes }]
   }))
+}
+
+function normalizeNodeStars(rawStars = {}, regions) {
+  const stars = {}
+  if (rawStars && typeof rawStars === 'object') {
+    Object.entries(rawStars).forEach(([sceneId, value]) => {
+      if (SCENE_BY_ID[sceneId]) {
+        const numeric = Number(value)
+        if (Number.isFinite(numeric) && numeric >= 1) stars[sceneId] = Math.floor(clamp(numeric, 1, 3, 2))
+      }
+    })
+  }
+  REGIONS.forEach((region) => {
+    const completed = regions[region.id]?.completedNodes || 0
+    region.nodes.forEach((scene) => {
+      if (scene.order < completed && !stars[scene.id]) {
+        stars[scene.id] = 2
+      }
+    })
+  })
+  return stars
 }
 
 function firstIncompleteUnlockedRegion(adventure) {
@@ -127,6 +162,7 @@ export function normalizeProgress(value) {
   const adventureValue = value.adventure && typeof value.adventure === 'object' ? value.adventure : {}
   const regions = normalizeRegions(adventureValue)
   const regionAdventure = { regions }
+  const nodeStars = normalizeNodeStars(adventureValue.nodeStars, regions)
   const discoveryIds = new Set(REGIONS.flatMap((entry) => entry.nodes.map((scene) => scene.discovery.id)))
   const memoryIds = new Set(COMPANION_MEMORIES.map((memory) => memory.id))
   const itemIds = new Set(Object.keys(PINYIN_BY_ID))
@@ -153,6 +189,7 @@ export function normalizeProgress(value) {
     adventure: {
       currentRegionId: currentCandidate,
       regions,
+      nodeStars,
       activeRun: normalizeActiveRun(adventureValue.activeRun),
       completedRunIds: uniqueKnown(adventureValue.completedRunIds, new Set((adventureValue.completedRunIds || []).filter((id) => typeof id === 'string'))).slice(-250),
       choices,
@@ -185,6 +222,16 @@ export function selectCompanion(progressValue, companionId) {
   return { ...progress, adventure: { ...progress.adventure, companions: { ...progress.adventure.companions, selectedId: companionId } } }
 }
 
+export function totalStarsEarned(adventure) {
+  return Object.values(adventure?.nodeStars || {}).reduce((sum, stars) => sum + (Number(stars) || 0), 0)
+}
+
+export function regionStarsEarned(adventure, regionId) {
+  const region = REGION_BY_ID[regionId]
+  if (!region) return 0
+  return region.nodes.reduce((sum, scene) => sum + (Number(adventure?.nodeStars?.[scene.id]) || 0), 0)
+}
+
 export function createAdventureRun(progressValue, options = {}) {
   const progress = normalizeProgress(progressValue)
   const requestedRegionId = options.regionId || progress.adventure.currentRegionId
@@ -209,8 +256,17 @@ export function createAdventureRun(progressValue, options = {}) {
     companionId,
     now,
   })
-  const story = STORY_BY_SCENE[scene.id]
-  if (!story) return null
+  const boss = nodeIndex === 6
+    ? createBossChallenge({
+      regionId: region.id,
+      nodeIndex,
+      challenges,
+      mastery: progress.mastery,
+      difficulty: progress.profile.difficulty,
+      seed: seed + 701,
+      now,
+    })
+    : null
   const regionalReplayEvents = REPLAY_EVENTS.filter((event) => event.regionId === region.id)
   const replayEvent = replay ? regionalReplayEvents[Math.abs(seed + replayCount) % regionalReplayEvents.length] : null
 
@@ -223,35 +279,33 @@ export function createAdventureRun(progressValue, options = {}) {
     companionId,
     replay,
     canEarnProgress: !replay && nodeIndex === completedNodes,
-    stage: 'story',
-    lineIndex: 0,
+    stage: 'challenge',
     challengeIndex: 0,
-    choice: null,
+    combo: 0,
+    maxCombo: 0,
+    skillCharges: 1,
+    maxSkillCharges: 2,
+    skillUsedCount: 0,
     challenges,
-    synthesis: createSynthesisChallenge(challenges, seed + 701),
+    boss,
     results: [],
     assistedItemIds: [],
     startedAt: now,
-    story: {
-      sceneId: scene.id,
-      lineCount: replay ? 1 : story.lines.length,
-      choiceOptionIds: story.choice.options.map((option) => option.id),
-      replayEventId: replayEvent?.id || null,
-    },
+    replayEventId: replayEvent?.id || null,
   }
 }
 
 export function adventureReducer(run, action) {
   if (!run || !action || !RUN_STAGES.has(run.stage)) return run
   switch (action.type) {
-    case 'advance-story': {
-      if (run.stage !== 'story') return run
-      if (run.lineIndex < run.story.lineCount - 1) return { ...run, lineIndex: run.lineIndex + 1 }
-      return { ...run, stage: 'choice' }
-    }
-    case 'choose-story': {
-      if (run.stage !== 'choice' || !run.story.choiceOptionIds.includes(action.optionId)) return run
-      return { ...run, stage: 'challenge', choice: action.optionId, challengeIndex: 0 }
+    case 'use-companion-skill': {
+      if (run.stage !== 'challenge' && run.stage !== 'boss') return run
+      if ((run.skillCharges || 0) <= 0) return run
+      return {
+        ...run,
+        skillCharges: run.skillCharges - 1,
+        skillUsedCount: (run.skillUsedCount || 0) + 1,
+      }
     }
     case 'complete-challenge': {
       if (run.stage !== 'challenge') return run
@@ -260,17 +314,48 @@ export function adventureReducer(run, action) {
       if (!result || result.game !== challenge.game) return run
       const nextResults = [...run.results, result]
       const assistedItemIds = uniqueKnown([...run.assistedItemIds, ...(action.assistedItemIds || [])], new Set(Object.keys(PINYIN_BY_ID)))
-      if (run.challengeIndex === run.challenges.length - 1) return { ...run, stage: 'synthesis', results: nextResults, assistedItemIds }
-      return { ...run, stage: 'interlude', results: nextResults, assistedItemIds }
+      const flawless = result.mistakes === 0
+      const nextCombo = flawless ? (run.combo || 0) + 1 : 0
+      const maxCombo = Math.max(run.maxCombo || 0, nextCombo)
+      const skillCharges = flawless
+        ? Math.min(run.maxSkillCharges || 2, (run.skillCharges || 0) + 1)
+        : (run.skillCharges || 0)
+      if (run.challengeIndex === run.challenges.length - 1) {
+        return {
+          ...run,
+          stage: run.boss ? 'boss' : 'reward',
+          combo: nextCombo,
+          maxCombo,
+          skillCharges,
+          results: nextResults,
+          assistedItemIds,
+        }
+      }
+      return {
+        ...run,
+        stage: 'challenge',
+        challengeIndex: run.challengeIndex + 1,
+        combo: nextCombo,
+        maxCombo,
+        skillCharges,
+        results: nextResults,
+        assistedItemIds,
+      }
     }
-    case 'continue-interlude':
-      if (run.stage !== 'interlude') return run
-      return { ...run, stage: 'challenge', challengeIndex: run.challengeIndex + 1 }
-    case 'complete-synthesis': {
-      if (run.stage !== 'synthesis') return run
-      const result = normalizeGameResult(action.result, run.synthesis.id)
-      if (!result || result.game !== 'synthesis') return run
-      return { ...run, stage: 'reward', results: [...run.results, result] }
+    case 'complete-boss': {
+      if (run.stage !== 'boss' || !run.boss) return run
+      const result = normalizeGameResult(action.result, run.boss.id)
+      if (!result || result.game !== 'boss') return run
+      const flawless = result.mistakes === 0
+      const nextCombo = flawless ? (run.combo || 0) + 1 : 0
+      const maxCombo = Math.max(run.maxCombo || 0, nextCombo)
+      return {
+        ...run,
+        stage: 'reward',
+        combo: nextCombo,
+        maxCombo,
+        results: [...run.results, result],
+      }
     }
     default:
       return run
@@ -319,6 +404,10 @@ export function completeJourney(progressValue, run, completedAt = new Date().toI
   const regionFinishedNow = earned && previousCompleted < region.nodes.length && regionCompletedNodes >= region.nodes.length
   const nextRegion = regionFinishedNow ? REGIONS[region.order + 1] : null
   const unlockedCompanionId = regionFinishedNow && region.order > 0 ? region.companionId : null
+  const stars = computeRunStars(run.results)
+  const previousStars = progress.adventure.nodeStars?.[scene.id] || 0
+  const bestStars = Math.max(previousStars, stars)
+  const nodeStars = { ...progress.adventure.nodeStars, [scene.id]: bestStars }
   const replayCounts = run.replay
     ? { ...progress.adventure.replayCounts, [scene.id]: (progress.adventure.replayCounts[scene.id] || 0) + 1 }
     : progress.adventure.replayCounts
@@ -329,6 +418,7 @@ export function completeJourney(progressValue, run, completedAt = new Date().toI
   const unlockedIds = unlockedCompanionId
     ? [...new Set([...progress.adventure.companions.unlockedIds, unlockedCompanionId])]
     : progress.adventure.companions.unlockedIds
+  const nextNodeIndex = nextRegion ? 0 : regionCompletedNodes < region.nodes.length ? regionCompletedNodes : null
 
   const next = {
     ...progress,
@@ -336,9 +426,9 @@ export function completeJourney(progressValue, run, completedAt = new Date().toI
       ...progress.adventure,
       currentRegionId: nextRegion?.id || region.id,
       regions,
+      nodeStars,
       activeRun: null,
       completedRunIds: [...progress.adventure.completedRunIds, run.id].slice(-250),
-      choices: run.choice ? { ...progress.adventure.choices, [scene.id]: run.choice } : progress.adventure.choices,
       discoveries: earned ? [...new Set([...progress.adventure.discoveries, scene.discovery.id])] : progress.adventure.discoveries,
       companions: {
         ...progress.adventure.companions,
@@ -359,6 +449,10 @@ export function completeJourney(progressValue, run, completedAt = new Date().toI
       duplicate: false,
       regionId: region.id,
       sceneId: scene.id,
+      stars,
+      bestStars,
+      maxCombo: run.maxCombo || 0,
+      nextNodeIndex,
       discovery: earned ? scene.discovery : null,
       completedNodes: regionCompletedNodes,
       regionCompletedNodes,
