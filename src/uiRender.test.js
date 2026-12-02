@@ -153,7 +153,12 @@ test('world, region map, playground, settings, all six engines, boss, reward, co
       if (game === 'type-forge') assert.ok(markup.includes('试听当前拼读'))
       if (game === 'bamboo-beat') assert.ok(markup.includes('敲竹鼓'))
       if (game === 'script-restorer') assert.ok(markup.includes('tone-hat-palette'))
-      if (game === 'mist-seeker') assert.ok(markup.includes('mist-cloud-grid'))
+      if (game === 'mist-seeker') {
+        assert.ok(markup.includes('mist-cloud-grid'))
+        assert.ok(markup.includes('mist-clue-banner'))
+        assert.ok(markup.includes('听题目线索'))
+        assert.ok(markup.includes('听示范：'))
+      }
     })
 
     const moonWholeForge = {

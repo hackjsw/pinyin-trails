@@ -253,6 +253,15 @@ export function assembleDialSyllable(initial = '', final = 'a', tone = 1) {
   })
 }
 
+export const INITIAL_CALL_SYLLABLE = Object.freeze({
+  b: '玻', p: '坡', m: '摸', f: '佛',
+  d: '得', t: '特', n: '呢', l: '勒',
+  g: '哥', k: '科', h: '喝',
+  j: '鸡', q: '七', x: '西',
+  zh: '知', ch: '吃', sh: '诗', r: '日',
+  z: '资', c: '雌', s: '思',
+})
+
 export function legalFinalsForInitial(initial = '') {
   const allFinals = DIAL_FINAL_GROUPS.flatMap((group) => group.items)
   return allFinals.filter((final) => assembleDialSyllable(initial, final, 1).legal)

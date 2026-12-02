@@ -5124,6 +5124,106 @@ button.is-correct,
 }
 
 /* 6. Mist Seeker */
+.mist-clue-banner {
+  width: min(820px, 100%);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  margin-bottom: 10px;
+  border: 1px solid rgba(123, 141, 69, 0.45);
+  border-radius: 6px;
+  background: #f2f5e7;
+}
+
+.mist-clue-emblem {
+  min-width: 64px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  padding: 4px 10px;
+  border: 2px solid #7b8d45;
+  border-radius: 6px;
+  background: var(--paper-light);
+}
+
+.mist-clue-emblem strong {
+  font: 700 28px "STKaiti", "KaiTi", serif;
+  line-height: 1;
+  color: #4d5d24;
+}
+
+.mist-clue-emblem small {
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--ink-soft);
+}
+
+.mist-clue-emblem.is-tone svg {
+  width: 44px;
+  height: 28px;
+}
+
+.mist-clue-emblem.is-tone polyline {
+  fill: none;
+  stroke: #4d5d24;
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mist-clue-copy {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.mist-clue-copy small {
+  color: #5c6d2c;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.mist-clue-copy strong {
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.mist-clue-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.mist-audition-face {
+  width: 100%;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.mist-audition-face:hover {
+  background: rgba(105, 169, 191, 0.12);
+}
+
+.mist-audition-face img {
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
+}
+
+.mist-audition-face strong {
+  font-size: 16px;
+}
+
 .mist-lantern-bar {
   width: min(820px, 100%);
   display: flex;
@@ -5528,6 +5628,15 @@ button.is-correct,
 
   .mist-cloud-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .mist-clue-banner {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .mist-clue-actions {
+    grid-column: 1 / -1;
   }
 
   .playground-layout {

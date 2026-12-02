@@ -1,6 +1,6 @@
 import { PINYIN_BY_ID, PINYIN_ITEMS, SENTENCE_ITEMS, SPELLING_CASES, WORD_BY_ID, WORD_ITEMS } from '../content/pinyinContent.js'
 import { REGIONS, REGION_BY_ID } from '../content/sceneContent.js'
-import { canAssemblePinyinParts, markPinyin, numberedFromMarked, stripTone } from './pinyinRules.js'
+import { canAssemblePinyinParts, INITIAL_CALL_SYLLABLE, markPinyin, numberedFromMarked, stripTone } from './pinyinRules.js'
 
 export const TONE_POINTS = Object.freeze({
   0: [[20, 50], [35, 50], [50, 50], [65, 50], [80, 50]],
@@ -448,10 +448,32 @@ function buildMistSeekerWave(ranked, difficulty, regionId, seed, waveIndex = 0) 
     seed + 61 + waveIndex * 7,
   )
 
+  const cardIds = new Set(cards.map((card) => card.itemId))
+  const exampleItem = allPool.find((item) => chosenRule.match(item) && !cardIds.has(item.id) && !seenWords.has(item.word))
+    || allPool.find((item) => chosenRule.match(item) && !cardIds.has(item.id))
+    || matches[0]
+    || lead
+
+  const toneNames = { 0: '轻声', 1: '一声', 2: '二声', 3: '三声', 4: '四声' }
+  let clueAudioText = `拨开云雾，听一听读音，找出像「${exampleItem.word}」里的「${exampleItem.hanzi}」一样的词物。`
+  if (chosenRule.ruleType === 'initial') {
+    const callChar = INITIAL_CALL_SYLLABLE[chosenRule.value] || exampleItem.hanzi
+    clueAudioText = `拨开云雾，听一听读音。找出从声母「${callChar}」起音的词物，就像「${exampleItem.word}」里的「${exampleItem.hanzi}」。`
+  } else if (chosenRule.ruleType === 'final') {
+    clueAudioText = `拨开云雾，听一听读音。找出有相同韵尾的词物，就像「${exampleItem.word}」里的「${exampleItem.hanzi}」。`
+  } else if (chosenRule.ruleType === 'tone') {
+    clueAudioText = `拨开云雾，听一听读音。找出读作${toneNames[chosenRule.value] || ''}、高低像「${exampleItem.word}」里「${exampleItem.hanzi}」一样的词物。`
+  } else if (chosenRule.ruleType === 'whole') {
+    clueAudioText = `拨开云雾，听一听读音。找出整体认读音节的词物，就像「${exampleItem.word}」里的「${exampleItem.hanzi}」。`
+  }
+
   return Object.freeze({
     id: `mist-w${waveIndex + 1}`,
     targetId: matches[0]?.id || lead.id,
     clueLabel: chosenRule.label,
+    clueValue: chosenRule.value,
+    clueAudioText,
+    exampleItemId: exampleItem.id,
     ruleType: chosenRule.ruleType,
     matchCount: matches.length,
     cards: Object.freeze(cards),

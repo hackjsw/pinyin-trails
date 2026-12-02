@@ -144,6 +144,8 @@ function GameFrame({
   prompt,
   detail,
   narrationCue,
+  narrationText,
+  narrationAutoKey,
   mistakes,
   waveIndex = 0,
   waveCount = 1,
@@ -158,8 +160,9 @@ function GameFrame({
   children,
 }) {
   const info = GAME_FAMILIES[challenge.game] || { name: challenge.instrument?.name || '主器共振', mark: '器', color: '#b94b3f' }
-  const instruction = `${prompt}。${detail || ''}。先听提示，再动手操作。`
-  const cue = narrationCue || GAME_NARRATION_CUES[challenge.game] || 'game-listen-stones'
+  const instruction = narrationText || `${prompt}。${detail || ''}。先听提示，再动手操作。`
+  const cue = narrationCue === undefined ? (GAME_NARRATION_CUES[challenge.game] || 'game-listen-stones') : narrationCue
+  const autoKey = narrationAutoKey || `${challenge.id}:${waveIndex}:${cue || 'text'}`
 
   return <section className={`game-card game-${challenge.game}`} style={{ '--game-accent': info.color }}>
     <header className="game-heading">
@@ -173,7 +176,7 @@ function GameFrame({
         <div className="game-prompt-row">
           <h1>{prompt}</h1>
           <div className="pre-reader-tools">
-            <NarrationButton cue={cue} text={instruction} auto autoKey={`${challenge.id}:${waveIndex}:${cue}`} label="播放玩法语音提示" />
+            <NarrationButton cue={cue} text={instruction} auto autoKey={autoKey} label="播放玩法语音提示" />
             <ActionPictograms />
           </div>
         </div>
@@ -528,6 +531,7 @@ function LotusCrossingGame({ challenge, combo, skillCharges, onUseSkill, onCompl
         setSkillUsedInRow(false)
         const nextTarget = PINYIN_BY_ID[waves[nextRow].targetId]
         setFeedback(`跳上 ${currentTarget.marked}！再听下一排「${nextTarget.word}」。`)
+        speakPinyinItem(nextTarget)
       } else {
         setSuccess(true)
         playSfx('stage-star')
@@ -547,6 +551,7 @@ function LotusCrossingGame({ challenge, combo, skillCharges, onUseSkill, onCompl
     challenge={challenge}
     prompt="连跳三排荷叶渡河"
     detail={`第 ${rowIndex + 1}/${waves.length} 排：听「${currentTarget.word}」里的「${currentTarget.hanzi}」`}
+    narrationAutoKey={challenge.id}
     mistakes={mistakes}
     waveIndex={rowIndex}
     waveCount={waves.length}
@@ -1269,20 +1274,43 @@ function ScriptRestorerGame({ challenge, combo, skillCharges, onUseSkill, onComp
   </GameFrame>
 }
 
+function MistClueEmblem({ wave }) {
+  if (wave.ruleType === 'tone') {
+    const toneInfo = TONE_ROUTE_COPY[wave.clueValue] || TONE_ROUTE_COPY[1]
+    return <div className="mist-clue-emblem is-tone" aria-hidden="true">
+      <ToneLine tone={wave.clueValue} />
+      <small>{toneInfo.mark} {toneInfo.name}</small>
+    </div>
+  }
+  if (wave.ruleType === 'whole') {
+    return <div className="mist-clue-emblem" aria-hidden="true">
+      <strong>整</strong>
+      <small>整体认读</small>
+    </div>
+  }
+  return <div className="mist-clue-emblem" aria-hidden="true">
+    <strong>{wave.clueValue || '?'}</strong>
+    <small>{wave.ruleType === 'final' ? '韵母' : '声母'}</small>
+  </div>
+}
+
 function MistSeekerGame({ challenge, combo, skillCharges, onUseSkill, onComplete }) {
   const finish = useCompleteOnce(challenge.id, challenge.game, onComplete)
   const wave = challenge.waves[0]
+  const exampleItem = PINYIN_BY_ID[wave.exampleItemId] || PINYIN_BY_ID[wave.targetId]
   const [revealed, setRevealed] = useState([])
   const [collected, setCollected] = useState([])
   const [dimmed, setDimmed] = useState([])
   const [mistakes, setMistakes] = useState(0)
   const [attempts, setAttempts] = useState(0)
   const [skillUsed, setSkillUsed] = useState(false)
-  const [feedback, setFeedback] = useState(`先点云团拨开迷雾，再把符合「${wave.clueLabel}」的词物收入灯笼。`)
+  const [feedback, setFeedback] = useState('先听蓝色小喇叭或「听示范」，再点云团听词语，把一样的词物收入灯笼。')
 
   const success = collected.length >= wave.matchCount
 
   function revealCloud(itemId) {
+    const item = PINYIN_BY_ID[itemId]
+    if (item) speakPinyinItem(item)
     if (revealed.includes(itemId)) return
     playSfx('cloud-part')
     setRevealed((prev) => [...prev, itemId])
@@ -1316,7 +1344,7 @@ function MistSeekerGame({ challenge, combo, skillCharges, onUseSkill, onComplete
       playSfx('retry-soft')
       setMistakes((v) => v + 1)
       setDimmed((prev) => [...prev, card.itemId])
-      setFeedback(`「${PINYIN_BY_ID[card.itemId].word}」不符合这次的线索，换一朵云看看。`)
+      setFeedback(`「${PINYIN_BY_ID[card.itemId].word}」不符合这次的线索，再点「听示范」对比一下。`)
     }
   }
 
@@ -1327,7 +1355,9 @@ function MistSeekerGame({ challenge, combo, skillCharges, onUseSkill, onComplete
   return <GameFrame
     challenge={challenge}
     prompt={wave.clueLabel}
-    detail={`拨开云雾试听读音，收齐 ${wave.matchCount} 件符合线索的词物。`}
+    detail={`听示范「${exampleItem.word}」里的「${exampleItem.hanzi}」，再拨云找出 ${wave.matchCount} 件一样的词物。`}
+    narrationCue={null}
+    narrationText={wave.clueAudioText}
     mistakes={mistakes}
     waveIndex={0}
     waveCount={1}
@@ -1339,6 +1369,17 @@ function MistSeekerGame({ challenge, combo, skillCharges, onUseSkill, onComplete
     success={success}
     onContinue={() => finish({ correct: wave.matchCount, attempts, mistakes, itemResults })}
   >
+    <div className="mist-clue-banner">
+      <MistClueEmblem wave={wave} />
+      <div className="mist-clue-copy">
+        <small>听示范，找一样的音</small>
+        <strong>例词：{exampleItem.word}（{exampleItem.marked}）</strong>
+      </div>
+      <div className="mist-clue-actions">
+        <NarrationButton cue={null} text={wave.clueAudioText} label="听题目线索" />
+        <PronounceButton item={exampleItem} label={`听示范：${exampleItem.word}`} />
+      </div>
+    </div>
     <div className="mist-lantern-bar">
       <span>共鸣灯笼：<strong>{collected.length} / {wave.matchCount}</strong></span>
       <div className="lantern-dots" aria-hidden="true">
@@ -1357,13 +1398,20 @@ function MistSeekerGame({ challenge, combo, skillCharges, onUseSkill, onComplete
           {!isRevealed ? (
             <button type="button" className="cloud-cover" onClick={() => revealCloud(card.itemId)}>
               <Cloud aria-hidden="true" />
-              <span>拨开云雾</span>
+              <span>拨开听音</span>
             </button>
           ) : (
             <div className="mist-card-inner">
-              <img src={item.image} alt={item.word} />
-              <strong>{item.word}</strong>
-              {item.word.length > 1 && <small className="mist-hanzi-tag">「{item.hanzi}」</small>}
+              <button
+                type="button"
+                className="mist-audition-face"
+                onClick={() => speakPinyinItem(item)}
+                aria-label={`播放${item.word}的读音`}
+              >
+                <img src={item.image} alt={item.word} />
+                <strong>{item.word}</strong>
+                {item.word.length > 1 && <small className="mist-hanzi-tag">「{item.hanzi}」</small>}
+              </button>
               <div className="mist-card-actions">
                 <button type="button" className="icon-button" onClick={() => speakPinyinItem(item)} aria-label={`试听${item.word}`}>
                   <Volume2 />

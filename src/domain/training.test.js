@@ -65,6 +65,9 @@ test('each of the six engines generates valid waves and interactive payloads', (
   assert.equal(mist.waves.length, 1)
   assert.equal(mist.waves[0].cards.length, 6)
   assert.equal(mist.waves[0].cards.filter((c) => c.isMatch).length, mist.waves[0].matchCount)
+  assert.ok(PINYIN_BY_ID[mist.waves[0].exampleItemId])
+  assert.ok(mist.waves[0].clueAudioText.length > 10)
+  assert.equal(/\b[a-z]\b/i.test(mist.waves[0].clueAudioText), false, 'clueAudioText should use Mandarin reading cues instead of bare Latin letters')
 })
 
 test('type-forge never schedules whole or empty-initial items for part assembly', () => {
